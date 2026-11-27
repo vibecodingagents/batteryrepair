@@ -1,0 +1,19 @@
+// Test-only Worker config: isolated local D1/R2, never remote.
+{
+  "name": "batteryrepair-test",
+  "main": "../../workers/jobs/index.ts",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "APP_ENV": "test",
+    "APP_BASE_URL": "http://localhost:4321",
+    "BETTER_AUTH_URL": "http://localhost:4321",
+    "BETTER_AUTH_SECRET": "local-test-secret-not-for-production-use-0000",
+    "FEATURE_FLAGS": ""
+  },
+  "d1_databases": [{ "binding": "DB", "database_name": "br-test-db", "database_id": "00000000-0000-0000-0000-000000000001" }],
+  "r2_buckets": [
+    { "binding": "PUBLIC_MEDIA", "bucket_name": "br-test-public" },
+    { "binding": "PRIVATE_FILES", "bucket_name": "br-test-private" }
+  ]
+}

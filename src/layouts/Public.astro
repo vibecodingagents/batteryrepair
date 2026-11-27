@@ -1,0 +1,56 @@
+---
+import "../styles/global.css";
+import DemoBanner from "../components/astro/DemoBanner.astro";
+
+interface Props {
+  title: string;
+  description?: string;
+  /** Pass false for error/utility pages. */
+  indexable?: boolean;
+}
+const {
+  title,
+  description = "EV battery repair, diagnostics and replacement.",
+  indexable = true,
+} = Astro.props;
+const { config } = Astro.locals;
+const robots = config.indexable && indexable ? "index, follow" : "noindex, nofollow";
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+// Third-party analytics (GTM) is intentionally NOT loaded in Phase 0. Phase 1
+// adds the consent-gated adapter; see src/domains/analytics/consent.ts.
+---
+
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} | BatteryRepair.in</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content={robots} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class="min-h-screen font-sans antialiased">
+    <a class="skip-link" href="#main">
+      Skip to content
+    </a>
+    <DemoBanner />
+    <header class="bg-brand-deep text-white">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+        <a href="/" class="text-lg font-bold tracking-tight">
+          BatteryRepair.in
+        </a>
+        <span class="text-sm opacity-90">Repair. Replace. Recharge.</span>
+      </div>
+    </header>
+    <main id="main" class="mx-auto max-w-6xl px-4 py-8">
+      <slot />
+    </main>
+    <footer class="border-t border-black/10 bg-white">
+      <div class="mx-auto max-w-6xl px-4 py-6 text-sm">
+        <p>© BatteryRepair.in. Business details pending verification.</p>
+      </div>
+    </footer>
+  </body>
+</html>

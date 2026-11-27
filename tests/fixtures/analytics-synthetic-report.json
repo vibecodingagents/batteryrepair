@@ -1,0 +1,41 @@
+{
+  "label": "SYNTHETIC LOCAL FIXTURE — not real business data",
+  "isDemo": true,
+  "timezone": "Asia/Kolkata",
+  "interval": { "start": "2026-10-28", "end": "2026-11-26" },
+  "reports": [
+    {
+      "key": "overview.unique_leads",
+      "source": "internal",
+      "metricVersion": "unique_leads@v1",
+      "status": "ready",
+      "completeness": "complete",
+      "data": { "value": 12, "previous": 9, "deltaPct": 33.3 }
+    },
+    {
+      "key": "overview.gross_margin",
+      "source": "internal",
+      "metricVersion": "gross_margin@v1",
+      "status": "ready",
+      "completeness": "partial",
+      "warnings": ["COGS incomplete: margin unavailable"],
+      "data": { "value": null, "costCoveragePct": 40 }
+    },
+    {
+      "key": "website.sessions",
+      "source": "ga4",
+      "metricVersion": "website.sessions@v1",
+      "status": "unconfigured",
+      "completeness": "unknown",
+      "data": null
+    },
+    {
+      "key": "seo.clicks",
+      "source": "gsc",
+      "metricVersion": "seo.clicks@v1",
+      "status": "unconfigured",
+      "completeness": "unknown",
+      "data": null
+    }
+  ]
+}

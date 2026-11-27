@@ -1,0 +1,541 @@
+/**
+ * Canonical D1 (SQLite) schema — Phase 0 foundation.
+ *
+ * Conventions (docs 05, 28):
+ * - TEXT primary keys (application UUIDs; Better Auth IDs for auth tables).
+ * - INTEGER UTC epoch milliseconds for timestamps.
+ * - Integer booleans (0/1) with CHECK constraints.
+ * - CHECK-constrained status enums, FK constraints, explicit indexes.
+ * - NULL means unknown. Nothing here is exposed to browsers; all access goes
+ *   through server-side scoped repositories (src/domains/**).
+ *
+ * Drizzle generates reviewed SQL into ./migrations; Wrangler applies it.
+ * Handwritten SQL (guards, partial indexes) lives in custom migrations.
+ */
+import { sql } from "drizzle-orm";
+import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+const nowMs = sql`(cast(unixepoch('subsecond') * 1000 as integer))`;
+
+// ---------------------------------------------------------------------------
+// Better Auth core + twoFactor plugin + database rate limit (doc 28/29).
+// Field (JS key) names follow Better Auth's model; SQL columns are snake_case.
+// ---------------------------------------------------------------------------
+export const user = sqliteTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: integer("email_verified", { mode: "boolean" }).notNull().default(false),
+  image: text("image"),
+  twoFactorEnabled: integer("two_factor_enabled", { mode: "boolean" }).default(false),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().default(nowMs),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(nowMs),
+});
+
+export const session = sqliteTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().default(nowMs),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("session_user_id_idx").on(t.userId)],
+);
+
+export const account = sqliteTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: integer("access_token_expires_at", { mode: "timestamp_ms" }),
+    refreshTokenExpiresAt: integer("refresh_token_expires_at", { mode: "timestamp_ms" }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().default(nowMs),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (t) => [
+    index("account_user_id_idx").on(t.userId),
+    uniqueIndex("account_provider_account_uq").on(t.providerId, t.accountId),
+  ],
+);
+
+export const verification = sqliteTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: integer("expires_at", { mode: "timestamp_ms" }).notNull(),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull().default(nowMs),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull().default(nowMs),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+export const twoFactor = sqliteTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    verified: integer("verified", { mode: "boolean" }).default(true),
+    failedVerificationCount: integer("failed_verification_count").default(0),
+    lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
+  },
+  (t) => [
+    index("two_factor_secret_idx").on(t.secret),
+    index("two_factor_user_id_idx").on(t.userId),
+  ],
+);
+
+export const rateLimit = sqliteTable("rate_limit", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: integer("last_request").notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// Application identity: profile, memberships, privileged session assurance.
+// ---------------------------------------------------------------------------
+export const ROLES = [
+  "customer",
+  "super_admin",
+  "admin",
+  "staff",
+  "technician",
+  "vendor_owner",
+  "vendor_agent",
+] as const;
+export type Role = (typeof ROLES)[number];
+export const PRIVILEGED_ROLES = ROLES.filter((r) => r !== "customer");
+
+export const profiles = sqliteTable(
+  "profiles",
+  {
+    id: text("id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    displayName: text("display_name"),
+    status: text("status", { enum: ["active", "suspended", "closed"] })
+      .notNull()
+      .default("active"),
+    /** 1 when the row is a synthetic local fixture. Never present in production. */
+    isDemo: integer("is_demo").notNull().default(0),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    check("profiles_status_ck", sql`${t.status} in ('active','suspended','closed')`),
+    check("profiles_is_demo_ck", sql`${t.isDemo} in (0,1)`),
+  ],
+);
+
+export const states = sqliteTable(
+  "states",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull().unique(),
+    type: text("type", { enum: ["state", "ut"] }).notNull(),
+    publishStatus: text("publish_status", { enum: ["draft", "review", "published", "archived"] })
+      .notNull()
+      .default("draft"),
+    isDemo: integer("is_demo").notNull().default(0),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    check("states_type_ck", sql`${t.type} in ('state','ut')`),
+    check(
+      "states_publish_ck",
+      sql`${t.publishStatus} in ('draft','review','published','archived')`,
+    ),
+    check("states_slug_ck", sql`${t.slug} glob '[a-z0-9]*' and ${t.slug} not glob '*[^a-z0-9-]*'`),
+    check("states_is_demo_ck", sql`${t.isDemo} in (0,1)`),
+  ],
+);
+
+export const cities = sqliteTable(
+  "cities",
+  {
+    id: text("id").primaryKey(),
+    stateId: text("state_id")
+      .notNull()
+      .references(() => states.id),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    publishStatus: text("publish_status", { enum: ["draft", "review", "published", "archived"] })
+      .notNull()
+      .default("draft"),
+    isDemo: integer("is_demo").notNull().default(0),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("cities_state_slug_uq").on(t.stateId, t.slug),
+    check(
+      "cities_publish_ck",
+      sql`${t.publishStatus} in ('draft','review','published','archived')`,
+    ),
+    check("cities_slug_ck", sql`${t.slug} glob '[a-z0-9]*' and ${t.slug} not glob '*[^a-z0-9-]*'`),
+    check("cities_is_demo_ck", sql`${t.isDemo} in (0,1)`),
+  ],
+);
+
+export const serviceAreas = sqliteTable(
+  "service_areas",
+  {
+    id: text("id").primaryKey(),
+    cityId: text("city_id")
+      .notNull()
+      .references(() => cities.id),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    publishStatus: text("publish_status", { enum: ["draft", "review", "published", "archived"] })
+      .notNull()
+      .default("draft"),
+    isDemo: integer("is_demo").notNull().default(0),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("service_areas_city_slug_uq").on(t.cityId, t.slug),
+    check(
+      "service_areas_publish_ck",
+      sql`${t.publishStatus} in ('draft','review','published','archived')`,
+    ),
+    check(
+      "service_areas_slug_ck",
+      sql`${t.slug} glob '[a-z0-9]*' and ${t.slug} not glob '*[^a-z0-9-]*'`,
+    ),
+    check("service_areas_is_demo_ck", sql`${t.isDemo} in (0,1)`),
+  ],
+);
+
+export const branches = sqliteTable(
+  "branches",
+  {
+    id: text("id").primaryKey(),
+    cityId: text("city_id")
+      .notNull()
+      .references(() => cities.id),
+    name: text("name").notNull(),
+    /** Unverified operational details remain NULL (unknown). */
+    address: text("address"),
+    hours: text("hours"),
+    contact: text("contact"),
+    active: integer("active").notNull().default(0),
+    readinessVerifiedAt: integer("readiness_verified_at"),
+    isDemo: integer("is_demo").notNull().default(0),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    index("branches_city_idx").on(t.cityId),
+    check("branches_active_ck", sql`${t.active} in (0,1)`),
+    check("branches_is_demo_ck", sql`${t.isDemo} in (0,1)`),
+  ],
+);
+
+export const roleMemberships = sqliteTable(
+  "role_memberships",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: text("role", { enum: ROLES }).notNull(),
+    /** Normalized scope key: '' for global, otherwise branch id (avoids NULL-uniqueness pitfalls). */
+    branchScope: text("branch_scope").notNull().default(""),
+    branchId: text("branch_id").references(() => branches.id),
+    active: integer("active").notNull().default(1),
+    grantedBy: text("granted_by"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("role_memberships_scope_uq").on(t.userId, t.role, t.branchScope),
+    index("role_memberships_user_active_idx").on(t.userId, t.active),
+    check("role_memberships_active_ck", sql`${t.active} in (0,1)`),
+    check(
+      "role_memberships_role_ck",
+      sql`${t.role} in ('customer','super_admin','admin','staff','technician','vendor_owner','vendor_agent')`,
+    ),
+    check(
+      "role_memberships_scope_ck",
+      sql`(${t.branchId} is null and ${t.branchScope} = '') or (${t.branchId} is not null and ${t.branchScope} = ${t.branchId})`,
+    ),
+  ],
+);
+
+/**
+ * Sessions that completed TOTP verification. Privileged portals require the
+ * current session to be listed here, so no passwordless/social/recovery login
+ * path can reach a privileged portal without MFA (doc 29).
+ */
+export const sessionAssurance = sqliteTable(
+  "session_assurance",
+  {
+    sessionId: text("session_id")
+      .primaryKey()
+      .references(() => session.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    method: text("method", { enum: ["totp"] }).notNull(),
+    verifiedAt: integer("verified_at").notNull(),
+  },
+  (t) => [
+    index("session_assurance_user_idx").on(t.userId),
+    check("session_assurance_method_ck", sql`${t.method} in ('totp')`),
+  ],
+);
+
+export const authAuditEvents = sqliteTable(
+  "auth_audit_events",
+  {
+    id: text("id").primaryKey(),
+    actorId: text("actor_id"),
+    eventType: text("event_type").notNull(),
+    outcome: text("outcome", { enum: ["success", "failure", "denied"] }).notNull(),
+    occurredAt: integer("occurred_at").notNull(),
+    requestId: text("request_id"),
+  },
+  (t) => [
+    index("auth_audit_events_occurred_idx").on(t.occurredAt),
+    check("auth_audit_events_outcome_ck", sql`${t.outcome} in ('success','failure','denied')`),
+  ],
+);
+
+export const auditEvents = sqliteTable(
+  "audit_events",
+  {
+    id: text("id").primaryKey(),
+    actorId: text("actor_id"),
+    action: text("action").notNull(),
+    resourceType: text("resource_type").notNull(),
+    resourceId: text("resource_id"),
+    requestId: text("request_id"),
+    outcome: text("outcome", { enum: ["success", "failure", "denied"] }).notNull(),
+    /** Sanitized JSON only. Never PII, secrets or raw request bodies. */
+    metadata: text("metadata"),
+    occurredAt: integer("occurred_at").notNull(),
+  },
+  (t) => [
+    index("audit_events_resource_idx").on(t.resourceType, t.resourceId),
+    index("audit_events_occurred_idx").on(t.occurredAt),
+    check("audit_events_outcome_ck", sql`${t.outcome} in ('success','failure','denied')`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Atomic batch guard (doc 28): accepts only ok = 1, so a guarded UPDATE that
+// changed zero rows makes the INSERT fail and rolls back the whole D1 batch.
+// ---------------------------------------------------------------------------
+export const mutationGuards = sqliteTable(
+  "mutation_guards",
+  {
+    mutationId: text("mutation_id").primaryKey(),
+    ok: integer("ok").notNull(),
+  },
+  (t) => [check("mutation_guards_ok_ck", sql`${t.ok} = 1`)],
+);
+
+export const idempotencyKeys = sqliteTable(
+  "idempotency_keys",
+  {
+    key: text("key").primaryKey(),
+    scope: text("scope").notNull(),
+    resultRef: text("result_ref"),
+    createdAt: integer("created_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+  },
+  (t) => [index("idempotency_keys_expires_idx").on(t.expiresAt)],
+);
+
+// ---------------------------------------------------------------------------
+// Scheduled job registry with lease + fencing token (doc 26).
+// ---------------------------------------------------------------------------
+export const jobRegistry = sqliteTable(
+  "job_registry",
+  {
+    jobKey: text("job_key").primaryKey(),
+    enabled: integer("enabled").notNull().default(0),
+    schedule: text("schedule").notNull(),
+    leaseOwner: text("lease_owner"),
+    leaseUntil: integer("lease_until"),
+    fencingToken: integer("fencing_token").notNull().default(0),
+    cursor: text("cursor"),
+    attempt: integer("attempt").notNull().default(0),
+    lastRunId: text("last_run_id"),
+    lastSuccessAt: integer("last_success_at"),
+    lastErrorCategory: text("last_error_category"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [check("job_registry_enabled_ck", sql`${t.enabled} in (0,1)`)],
+);
+
+export const jobRuns = sqliteTable(
+  "job_runs",
+  {
+    id: text("id").primaryKey(),
+    jobKey: text("job_key")
+      .notNull()
+      .references(() => jobRegistry.jobKey),
+    fencingToken: integer("fencing_token").notNull(),
+    startedAt: integer("started_at").notNull(),
+    finishedAt: integer("finished_at"),
+    status: text("status", { enum: ["running", "succeeded", "failed", "lost"] }).notNull(),
+    itemsProcessed: integer("items_processed").notNull().default(0),
+    errorCategory: text("error_category"),
+  },
+  (t) => [
+    index("job_runs_job_started_idx").on(t.jobKey, t.startedAt),
+    check("job_runs_status_ck", sql`${t.status} in ('running','succeeded','failed','lost')`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Private file metadata (doc 23). Blobs live in R2; D1 holds metadata + owner.
+// ---------------------------------------------------------------------------
+export const fileObjects = sqliteTable(
+  "file_objects",
+  {
+    id: text("id").primaryKey(),
+    /** Random immutable key; never derived from filename or contact data. */
+    storageKey: text("storage_key").notNull().unique(),
+    bucket: text("bucket", { enum: ["private", "public"] }).notNull(),
+    ownerUserId: text("owner_user_id").references(() => user.id),
+    classification: text("classification", {
+      enum: [
+        "customer_upload",
+        "invoice",
+        "diagnostic",
+        "vendor_evidence",
+        "catalogue_media",
+        "system",
+      ],
+    }).notNull(),
+    mimeType: text("mime_type").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    sha256: text("sha256"),
+    status: text("status", { enum: ["pending", "quarantined", "ready", "rejected", "deleted"] })
+      .notNull()
+      .default("pending"),
+    downloadName: text("download_name"),
+    isDemo: integer("is_demo").notNull().default(0),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    index("file_objects_owner_idx").on(t.ownerUserId),
+    check("file_objects_bucket_ck", sql`${t.bucket} in ('private','public')`),
+    check(
+      "file_objects_status_ck",
+      sql`${t.status} in ('pending','quarantined','ready','rejected','deleted')`,
+    ),
+    check("file_objects_size_ck", sql`${t.byteSize} >= 0`),
+    check("file_objects_is_demo_ck", sql`${t.isDemo} in (0,1)`),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Analytics foundation (doc 17). Optional first-party events + domain outbox.
+// ---------------------------------------------------------------------------
+export const analyticsEvents = sqliteTable(
+  "analytics_events",
+  {
+    eventId: text("event_id").primaryKey(),
+    eventName: text("event_name").notNull(),
+    schemaVersion: integer("schema_version").notNull(),
+    occurredAt: integer("occurred_at").notNull(),
+    receivedAt: integer("received_at").notNull(),
+    /** Random consented session key; null when not consented. No IP/fingerprint. */
+    sessionKey: text("session_key"),
+    routeGroup: text("route_group").notNull(),
+    /** Allowlisted, validated JSON of safe dimensions only. */
+    dimensions: text("dimensions"),
+    resultBucket: text("result_bucket"),
+    sourceGroup: text("source_group"),
+    isDemo: integer("is_demo").notNull().default(0),
+  },
+  (t) => [
+    index("analytics_events_name_time_idx").on(t.eventName, t.occurredAt),
+    index("analytics_events_received_idx").on(t.receivedAt),
+    check("analytics_events_is_demo_ck", sql`${t.isDemo} in (0,1)`),
+  ],
+);
+
+export const analyticsDomainOutbox = sqliteTable(
+  "analytics_domain_outbox",
+  {
+    id: text("id").primaryKey(),
+    eventKey: text("event_key").notNull().unique(),
+    eventType: text("event_type").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id").notNull(),
+    dimensions: text("dimensions"),
+    occurredAt: integer("occurred_at").notNull(),
+    status: text("status", { enum: ["pending", "processed", "dead"] })
+      .notNull()
+      .default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: integer("next_attempt_at"),
+    leaseUntil: integer("lease_until"),
+  },
+  (t) => [
+    index("analytics_domain_outbox_status_idx").on(t.status, t.nextAttemptAt),
+    check("analytics_domain_outbox_status_ck", sql`${t.status} in ('pending','processed','dead')`),
+  ],
+);
+
+export const analyticsSyncRuns = sqliteTable(
+  "analytics_sync_runs",
+  {
+    id: text("id").primaryKey(),
+    provider: text("provider", {
+      enum: ["ga4", "gsc", "google_ads", "clarity", "internal"],
+    }).notNull(),
+    reportKey: text("report_key").notNull(),
+    rangeStart: text("range_start").notNull(),
+    rangeEnd: text("range_end").notNull(),
+    startedAt: integer("started_at").notNull(),
+    finishedAt: integer("finished_at"),
+    status: text("status", {
+      enum: ["running", "succeeded", "failed", "skipped_unconfigured"],
+    }).notNull(),
+    rowCount: integer("row_count"),
+    errorCode: text("error_code"),
+    nextRetryAt: integer("next_retry_at"),
+  },
+  (t) => [
+    index("analytics_sync_runs_provider_idx").on(t.provider, t.reportKey, t.startedAt),
+    check(
+      "analytics_sync_runs_provider_ck",
+      sql`${t.provider} in ('ga4','gsc','google_ads','clarity','internal')`,
+    ),
+    check(
+      "analytics_sync_runs_status_ck",
+      sql`${t.status} in ('running','succeeded','failed','skipped_unconfigured')`,
+    ),
+  ],
+);

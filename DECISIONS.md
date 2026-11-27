@@ -1,0 +1,59 @@
+# Architectural decisions
+
+Format: ID — decision (date) · context · consequence. Business requirements are never changed silently; conflicts are recorded here with a proposed resolution.
+
+## D-001 — npm with committed lockfile (2026-11-27)
+The repository was spec-only (no package manager). npm + `package-lock.json` chosen per docs 15/22. npm 10.9.x crashes (`Cannot read properties of null (reading 'edgesOut')`) when resolving vitest's peer set; dependencies are added with `npx npm@11 install`. `npm ci` was verified to work with the stock npm 10.9.
+
+## D-002 — Pinned stack versions (2026-11-27)
+astro 7.4.13, @astrojs/cloudflare 14.4.9, @astrojs/react 7.1.9, react 19.3.1, wrangler 4.169.0, drizzle-orm 0.45.4, drizzle-kit 0.31.11, better-auth 1.7.28, tailwindcss 4.3.5, zod 4.6.7, vitest 4.1.12, @cloudflare/vitest-plugin 1.10.0, @playwright/test 1.63.0 (matches the preinstalled Chromium). **TypeScript 6.0.3**, not 7.x: `@astrojs/check` and `typescript-eslint` do not yet support TS 7. Revisit when they do.
+
+## D-003 — Astro sessions disabled; Better Auth owns identity (2026-11-27)
+The Cloudflare adapter enables a KV-backed Astro session driver by default. Set `session: false` so no KV namespace is provisioned and KV never holds security state (docs 04, 24). Sessions are Better Auth cookie sessions stored in D1 with `cookieCache` disabled, so suspension/revocation is effective on the next request.
+
+## D-004 — One migration ledger (2026-11-27)
+Drizzle generates reviewed SQL into `migrations/` from `src/db/schema.ts`; custom SQL (triggers, guards) via `drizzle-kit generate --custom`. **Wrangler is the only migration runner** (`wrangler d1 migrations apply`, table `d1_migrations`). Drizzle's migrator is never run, avoiding competing ledgers (doc 28).
+
+## D-005 — Better Auth schema mapping (2026-11-27)
+Better Auth has no bundled CLI in 1.7; the schema was derived from `getAuthTables()` for the configured plugins (core + `twoFactor` + database rate limit) and written by hand in Drizzle with snake_case SQL columns and Better Auth's model keys. `profiles.id` references `user.id` (doc 05). New users get a profile and **no** role membership via a database hook. Re-derive and diff whenever Better Auth or its plugins are upgraded.
+
+## D-006 — Per-session MFA assurance for privileged portals (2026-11-27)
+Doc 29 requires that no passwordless/social/recovery path bypasses MFA. Better Auth does not expose an "authentication methods" claim, so an after-hook on `/two-factor/verify-totp` records the resulting session in `session_assurance`. Admin/staff/vendor portals require: active profile, active membership, verified email, TOTP enrolled **and** the current session present in `session_assurance`. Consequences: the trusted-device cookie is effectively disabled (1 s) and is not honoured anyway; backup-code sessions are **not** assured (privileged recovery must be a reviewed, audited process); any future login method (SMS/email OTP, Google) cannot reach privileged portals. Tested in `tests/integration/auth-mfa.test.ts`.
+
+## D-007 — Session token removed from auth JSON bodies (2026-11-27)
+Better Auth returns the session token in sign-in/2FA JSON responses. The app uses only the HttpOnly cookie, so `/api/auth/*` responses have `token` stripped to keep it out of reach of page scripts (doc 28: never ship session secrets to clients).
+
+## D-008 — Email verification required; self-signup behind a flag (2026-11-27)
+`requireEmailVerification: true`; signup is disabled unless `customer_signup` is enabled (test env exempt). Customer signup/OTP methods are Gate 0A. Local delivery uses an in-memory capture adapter that never logs recipients, links or codes; live Resend/MSG91 stay off (`live_email`, `live_sms`).
+
+## D-009 — CSP strategy (2026-11-27)
+`security.csp: true` makes Astro emit a hashed `script-src`/`style-src` CSP header for SSR pages. In this build path `security.csp.directives` were not applied, so middleware merges header-only/global directives (`default-src`, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri`, `form-action`, …) into Astro's header and sets the full policy on non-page responses. Shiki is disabled (inline styles). Phase 1 GTM must add its sources via a reviewed CSP change, only on public routes.
+
+## D-010 — No staging/production Wrangler environments yet (2026-11-27)
+Doc 22 forbids inventing resource IDs. `wrangler.jsonc` and `workers/jobs/wrangler.jsonc` contain only local bindings with an all-zero placeholder D1 ID that Miniflare uses locally. `env.staging`/`env.production` blocks (every binding explicit) are added only after the operator approves and provisions resources. A deploy attempt with the current config cannot reach a real database.
+
+## D-011 — Feature flags (2026-11-27)
+Typed registry in `src/lib/flags`, all default off, enabled via the `FEATURE_FLAGS` comma list. Unknown flags fail configuration (503, fail closed). Flags marked `externalEffect` (payments, referrals, live messaging, third-party analytics, paid upgrades, …) cannot be enabled in `local`/`test`. A DB-backed admin flag view (doc 09) will layer on top later; enabling a flag never bypasses authorization or safety checks.
+
+## D-012 — Guarded batch pattern adopted (2026-11-27)
+The doc 28 `mutation_guards` + `changes()` pattern was proven in workerd D1: a zero-row guarded UPDATE aborts and rolls back the whole `batch()`, five concurrent last-stock reservations yield exactly one success, stale versions are rejected, and a partial unique index allows one active assignment per lead. Implemented as `GuardedBatch` (`src/lib/db/guarded-batch.ts`). Spike tables are test-only. **Must be re-proven against a real staging D1** before Phase 3/5 rely on it.
+
+## D-013 — Non-production is never indexable (2026-11-27)
+Only `APP_ENV=production` is indexable. All other environments send `X-Robots-Tag: noindex, nofollow`, `<meta name=robots content=noindex>` and `robots.txt` `Disallow: /`. Private roots are always noindex and `private, no-store`.
+
+## D-014 — E2E runs the built Worker (2026-11-27)
+`astro preview` (v7) daemonizes in non-interactive shells, which caused stale-server confusion. E2E uses `wrangler dev -c dist/server/wrangler.json` with an isolated `.wrangler/e2e-state` D1 that is migrated and seeded on every run — closest to a deployment.
+
+## D-015 — Integration test harness (2026-11-27)
+`@cloudflare/vitest-pool-workers` is deprecated; using its successor `@cloudflare/vitest-plugin` (`cloudflareTest` + `readD1Migrations`). Storage is isolated per test file (not per test), so files reset their own state.
+
+## D-016 — Role memberships use a normalized scope key (2026-11-27)
+SQLite treats NULLs as distinct in unique indexes, so `role_memberships` has `branch_scope TEXT NOT NULL` ('' = global, else branch id) with a CHECK tying it to `branch_id`, and `UNIQUE(user_id, role, branch_scope)` (doc 28 null-scope guidance).
+
+## D-017 — Vendor fixtures deferred to Phase 3 (2026-11-27)
+Phase 0 asks for synthetic identity fixtures; doc 15 lists two vendors. Vendor tables (`vendors`, `vendor_memberships`, …) belong to Phase 3, so vendor users/fixtures and the "two-vendor isolation" foundation-gate test are deferred there rather than creating premature tables. Open item in BUILD-STATUS.
+
+## Open questions for the operator (non-blocking for local work)
+- Approve creation of staging Cloudflare resources (D1 `br-staging-db`, R2 `br-staging-public`/`br-staging-private`) and a scoped API token, so the foundation gate can be re-run on real D1/R2/cron.
+- Confirm the Worker CPU limit (`limits.cpu_ms: 50` is a provisional value pending measurement on Workers Paid).
+- Analytics consent copy, retention periods and privacy notice wording need legal review before Phase 1 enables any third-party tag.

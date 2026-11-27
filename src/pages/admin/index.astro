@@ -1,0 +1,20 @@
+---
+import Private from "../../layouts/Private.astro";
+import { enforcePortal } from "../../lib/http/portal";
+import SignOutButton from "../../components/react/SignOutButton";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+const actor = Astro.locals.actor!;
+---
+
+<Private title="Admin" portal="Admin">
+  <h1 class="text-2xl font-bold">Admin dashboard</h1>
+  <p class="mt-2">
+    Signed in with verified email and authenticator. Roles:{" "}
+    {actor.memberships.map((m) => m.role).join(", ")}
+  </p>
+  <p class="mt-4 text-sm">Business modules arrive in later phases (doc 13).</p>
+  <div class="mt-6">
+    <SignOutButton client:load />
+  </div>
+</Private>

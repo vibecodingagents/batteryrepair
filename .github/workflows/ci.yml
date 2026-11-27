@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ASTRO_TELEMETRY_DISABLED: "1"
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Secret scan (tracked files)
+        run: |
+          if git grep -nE '(BETTER_AUTH_SECRET=[A-Za-z0-9+/]{20,}|-----BEGIN (RSA |EC )?PRIVATE KEY-----|rzp_live_|AKIA[0-9A-Z]{16})' -- ':!*.md' ':!.dev.vars.example'; then
+            echo "Potential secret committed"; exit 1; fi
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run test:unit
+      # Runs inside workerd with real D1/R2 bindings and the real migrations,
+      # including DB policy (default-deny projection, authz, guard) tests.
+      - run: npm run test:integration
+      - name: Migrations apply cleanly to a fresh local D1
+        run: npx wrangler d1 migrations apply DB --local --persist-to .wrangler/ci-state
+      - run: npm run build
+      - name: Bundle both Workers (no upload)
+        run: |
+          npx wrangler deploy --dry-run -c dist/server/wrangler.json --outdir .wrangler/dry-app
+          npx wrangler deploy --dry-run -c workers/jobs/wrangler.jsonc --outdir .wrangler/dry-jobs
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Dependency audit (high+)
+        run: npm audit --audit-level=high --omit=dev

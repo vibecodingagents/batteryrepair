@@ -1,0 +1,40 @@
+---
+import "../styles/global.css";
+import DemoBanner from "../components/astro/DemoBanner.astro";
+
+interface Props {
+  title: string;
+  portal?: string;
+}
+const { title, portal } = Astro.props;
+// Private layout: never loads GTM, GA4, Clarity or any replay script (docs 16, 18).
+---
+
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="same-origin" />
+    <title>{title} | BatteryRepair.in</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body class="min-h-screen font-sans antialiased" data-layout="private">
+    <a class="skip-link" href="#main">
+      Skip to content
+    </a>
+    <DemoBanner />
+    <header class="bg-graphite text-white">
+      <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+        <a href="/" class="font-bold">
+          BatteryRepair.in
+        </a>
+        {portal && <span class="text-sm">{portal}</span>}
+      </div>
+    </header>
+    <main id="main" class="mx-auto max-w-6xl px-4 py-8">
+      <slot />
+    </main>
+  </body>
+</html>

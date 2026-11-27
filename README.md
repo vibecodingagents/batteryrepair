@@ -93,3 +93,33 @@ The approved target is Astro + React + TypeScript, Cloudflare Workers Paid, D1 (
 - Developer portal: scoped REST/OpenAPI, signed webhooks, OAuth/API keys, integration settings, modular synchronization and authenticated MCP. P1 connectors: Zoho CRM, HubSpot, LeadSquared, Freshsales and custom API/webhooks. Remaining providers are later backlog, not already supported. MCP is read-only first; any allowed write must be explicitly approved by an authorized human.
 - Defaults: one core D1 database per environment, first-party service/store, named-vendor referral consent, one active exclusive assignment per lead, no public vendor marketplace. No customer-data disclosure or paid feature activation by default. $5/month Workers base target excludes SMS, email/WhatsApp overages, provider plans, payment fees, taxes and other usage.
 - All 32 V3 files are retained with applicable corrections and V4 cross-references. The 21 new documents (29–49) are specifications, not implemented code. Prior phase requirements remain unless explicitly superseded by docs 29–49; doc 13 controls build order and release gates. Provider compatibility, real credentials, verified inventory/service data and independent production security review remain prerequisites.
+
+## Local development (implemented — Phase 0)
+
+The application code now lives alongside these specifications. Current progress, evidence and blockers are in `BUILD-STATUS.md`; architectural decisions in `DECISIONS.md`.
+
+Requirements: Node.js ≥ 22.12 and npm (lockfile committed). Everything runs locally in Cloudflare's `workerd` via Wrangler/Miniflare; no Cloudflare account, remote resource or credential is needed or used.
+
+```bash
+npm ci
+cp .dev.vars.example .dev.vars   # then set a random local BETTER_AUTH_SECRET (openssl rand -base64 32)
+npm run db:migrate:local          # apply migrations to the local D1 (.wrangler/state)
+npm run db:seed:local             # SYNTHETIC demo users + DRAFT regions (local only; refuses --remote)
+npm run dev                       # http://localhost:4321
+```
+
+| Command | Purpose |
+|---|---|
+| `npm run lint` / `npm run format:check` | ESLint (incl. no-SQL-interpolation rule) / Prettier |
+| `npm run typecheck` | `astro check` + `tsc --noEmit` (strictest) |
+| `npm run test:unit` | Pure domain/security/analytics unit tests (Node) |
+| `npm run test:integration` | Tests inside workerd with real D1/R2 bindings and real migrations (auth + TOTP, authz, guarded batches, R2, job leases) |
+| `npm run build` | Production build (`dist/server` Worker + `dist/client` assets) |
+| `npm run test:e2e` | Playwright (360px mobile + desktop) against the BUILT Worker in `wrangler dev`, with an isolated freshly-seeded D1 |
+| `npm run db:reset:local` | Wipe local Miniflare state and re-apply migrations (local only) |
+| `npm run db:generate` | Generate a reviewed migration from `src/db/schema.ts` (Drizzle generates; Wrangler applies) |
+| `npm run jobs:dev` | Run the scheduled-jobs Worker locally (`/__scheduled` test endpoint) |
+
+Demo sign-in (local only): `admin@demo.batteryrepair.test`, `customer.a@demo.batteryrepair.test`, etc. — password printed by the seed script. The admin must enroll an authenticator (TOTP) on first sign-in and verify TOTP on every new session.
+
+Adding dependencies: use `npx npm@11 install <pkg>` (npm 10.9 has an arborist bug with this dependency graph; `npm ci` works on either). Staging/production Wrangler environments are intentionally not defined until resources are approved (see `DECISIONS.md`). Never run migrations, seeds or deploys against remote resources without operator approval.

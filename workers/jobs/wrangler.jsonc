@@ -1,0 +1,19 @@
+// Scheduled jobs Worker. Shares the environment's D1 binding with the app.
+// Local only until staging/production resources are approved and provisioned.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "batteryrepair-jobs",
+  "main": "./index.ts",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "triggers": { "crons": ["*/5 * * * *"] },
+  "vars": { "APP_ENV": "local" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "br-local-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../migrations"
+    }
+  ]
+}

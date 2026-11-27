@@ -1,0 +1,11 @@
+dist
+.astro
+.wrangler
+node_modules
+migrations/meta
+package-lock.json
+docs
+*.md
+*.jsonc
+playwright-report
+test-results

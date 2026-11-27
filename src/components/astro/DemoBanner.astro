@@ -1,0 +1,10 @@
+---
+const { config } = Astro.locals;
+const show = config.appEnv !== "production";
+---
+
+{show && (
+  <div role="note" class="bg-warning px-4 py-2 text-center text-sm font-semibold text-white">
+    {config.appEnv.toUpperCase()} environment — synthetic demo data only. Not a live service.
+  </div>
+)}

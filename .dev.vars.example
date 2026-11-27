@@ -1,0 +1,3 @@
+# Copy to .dev.vars for LOCAL development only. Never commit real secrets.
+# Generate a local-only secret with: openssl rand -base64 32
+BETTER_AUTH_SECRET=replace-with-local-random-secret-at-least-32-chars

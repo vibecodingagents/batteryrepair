@@ -1,0 +1,13 @@
+---
+import Public from "../layouts/Public.astro";
+// Never render error details, stacks or request data here.
+const requestId = Astro.locals.requestId ?? "unavailable";
+---
+
+<Public title="Something went wrong" indexable={false}>
+  <h1 class="text-2xl font-bold">Something went wrong</h1>
+  <p class="mt-2">Please try again shortly.</p>
+  <p class="mt-2 text-sm">
+    Reference: <code>{requestId}</code>
+  </p>
+</Public>
