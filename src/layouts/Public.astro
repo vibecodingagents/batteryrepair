@@ -10,12 +10,7 @@ interface Props {
   /** Full document title override (e.g. home). */
   fullTitle?: string;
 }
-const {
-  title,
-  description: descriptionProp,
-  indexable = true,
-  fullTitle,
-} = Astro.props;
+const { title, description: descriptionProp, indexable = true, fullTitle } = Astro.props;
 const description = descriptionProp ?? "EV battery repair, diagnostics and replacement.";
 const { config } = Astro.locals;
 const robots = config.indexable && indexable ? "index, follow" : "noindex, nofollow";
