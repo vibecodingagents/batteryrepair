@@ -2,17 +2,29 @@
 
 - **Kit version:** 4.3 (merged from `main` on 2026-11-30; Phase 0 below was built against v4.0 and remains valid — only docs changed).
 - **Selected release profile (planning target):** BANGALORE-REPAIR (doc 13 default). VENDOR-REFERRALS and STORE-CHECKOUT stay Planned behind their own gates.
-- **Current gate:** CORE-FOUNDATION and AUTH-FOUNDATION — local implementation complete and tested (incl. doc 61 capability registry); staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
+- **Current gate:** CORE-FOUNDATION, AUTH-FOUNDATION and MONETIZATION-BASELINE — local implementation complete and tested; staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
 - **Last updated:** 2026-11-30
-- **Next step:** MONETIZATION-BASELINE (docs 51–56: settings, typed policy, fake provider, everything off, excluded-route tests), then PUBLIC-CATALOGUE (Phase 1).
+- **Next step:** PUBLIC-CATALOGUE (Phase 1): public templates, data-driven Karnataka/Bangalore routes, vehicle catalogue and finder, catalogue admin, consent-gated analytics adapter.
 
 ## v4.3 gate mapping
 | v4.3 gate | Status | Notes |
 |---|---|---|
 | CORE-FOUNDATION | ✅ local · ⏳ staging | Doc 61 capability registry done (see below). Open: isolated **staging** D1/R2/cron proof (needs approval); generic outbox helper arrives with its first producer (INQUIRY-CRM). |
 | AUTH-FOUNDATION | ✅ local · ⏳ staging | See "AUTH-FOUNDATION evidence" below. Not yet: live Resend adapter, real Turnstile widget, readiness-approval operator command, remote owner-grant procedure, real Google test (no credentials), reviewed privileged recovery rehearsal (D-020). |
-| MONETIZATION-BASELINE | Planned | Docs 51–56: settings + typed policy with fake provider, all channels off, excluded-route tests. |
+| MONETIZATION-BASELINE | ✅ local | See "MONETIZATION-BASELINE evidence". Sponsor/affiliate/reporting tables and adapters stay Planned under their own gates. |
 | Gate 0A (OTP) | **Retired** | Doc 50 supersedes it. Email/SMS/WhatsApp OTP are now AUTH-EMAIL-OTP / AUTH-SMS-OTP / AUTH-WHATSAPP-OTP expansion gates; no MSG91/WhatsApp account is needed for launch. |
+
+## MONETIZATION-BASELINE evidence (2026-11-30)
+| Requirement (docs 13, 51–53) | Implementation | Test evidence |
+|---|---|---|
+| Settings + typed policy, all channels off by default; migrations never overwrite operator settings | `monetization_settings`, `monetization_provider_readiness`, `monetization_placements` (3 slots, disabled, no provider IDs), `monetization_content_policy`, append-only `monetization_policy_history` (migrations 0005–0006); `src/domains/monetization/*` | integration: seeded all-off, invalid settings → 503 fail closed |
+| One shared policy evaluator, most-restrictive rule, hard-denied page kinds, revision-approved content, ≤2 slots, consent | `evaluateMonetizationPolicy`, `channelEffective` | unit: every denied kind, null kind, unpublished/preview/stale revision, pause, preference off, slot cap, desktop-only sidebar, never live slots |
+| Every route classified; none eligible today | `src/domains/monetization/pages.ts` | unit: all `src/pages` files classified, none eligible |
+| No provider code / requests anywhere | inert `AdSlot.astro` (non-production preview box only) | unit source scan (no AdSense/DoubleClick hosts, no iframes); E2E network sweep over public/auth/unknown routes and all admin pages → zero ad/analytics requests; `/ads.txt` 404 |
+| Permissions, recent MFA, revisions, idempotency, audit | admin read/pause; super_admin + recent MFA for preferences/resume/activate | integration: anon/customer/staff/unassured denied; admin cannot PATCH; stale MFA denied; idempotent replay; 3 concurrent saves → 1; history append-only |
+| Fast audited pause; resume is a new decision; activation honest | pause retries against concurrent edits and is idempotent; activate always 422 `channel_not_implemented`; readiness check makes no provider request | integration + E2E pause drill |
+| Admin UI | `/admin/settings/monetization`: status, channels desired/effective/reason, preferences, deferred formats locked, locked eligibility matrix, previews, history | E2E |
+| Public policy endpoint | `GET /api/v1/monetization/policy` denies all (no content registry yet), no-store, no input reflection | integration + E2E |
 
 ## Doc 61 capability registry evidence (2026-11-30)
 - `src/domains/capabilities/registry.ts`: 27 typed capabilities (key, label, domain, spec refs, gate, release profiles, dependencies, owner role, lifecycle, implementation version, single mapping to an env flag or auth-policy key, pause behaviour, evidence, next action). States computed — never stored — from the doc 50 policy, env flags and provider configuration: Planned / In development (lifecycle) and Enabled / Ready / Needs configuration / Blocked / Paused / Deprecated (availability).
@@ -76,12 +88,12 @@
 | Command | Result |
 |---|---|
 | `npm run lint` / `format:check` / `typecheck` | ✅ exit 0; typecheck 0 errors, 0 warnings |
-| `npm run test:unit` | ✅ **50 passed** (incl. capability registry) |
-| `npm run test:integration` (workerd) | ✅ 10 files, **65 passed** |
+| `npm run test:unit` | ✅ **60 passed** (incl. capability registry, monetization) |
+| `npm run test:integration` (workerd) | ✅ 11 files, **76 passed** |
 | `npx wrangler d1 migrations apply DB --local` | ✅ 0002–0004 applied |
 | `npm run build` | ✅ |
-| `CI=1 npx playwright test --trace off` | ✅ **17 passed**, 1 skipped by design |
-| `wrangler deploy --dry-run` (app / jobs) | ✅ 2,962.43 KiB / 659.64 KiB gzip; 6.22 KiB — nothing uploaded |
+| `CI=1 npx playwright test --trace off` | ✅ **19 passed**, 1 skipped by design |
+| `wrangler deploy --dry-run` (app / jobs) | ✅ 3,048.99 KiB / 676.61 KiB gzip; 6.22 KiB — nothing uploaded |
 | `npm audit --audit-level=high --omit=dev` | ✅ exit 0 |
 | `npm run owner:grant:local` | ✅ creates one grant; second attempt and `--remote` refused |
 
@@ -123,4 +135,4 @@
 All 19 environment flags are **off** (`FEATURE_FLAGS=""`); external-effect flags cannot be enabled in local/test. Customer auth methods moved to the doc 50 policy: desired defaults seeded per doc 50; effective locally = email/password, verification, reset; Google off (not configured); guest booking/checkout blocked (features not built); all OTP Planned/off. No staging/production environments are configured.
 
 ## Next step
-MONETIZATION-BASELINE (docs 51–56, all channels off), then PUBLIC-CATALOGUE (Phase 1). Before staging UAT: Resend adapter, Turnstile widget, readiness-approval operator command (D-020).
+PUBLIC-CATALOGUE (Phase 1). Before staging UAT: Resend adapter, Turnstile widget, readiness-approval operator command (D-020).

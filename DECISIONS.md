@@ -85,3 +85,11 @@ The owner re-uploaded the kit as v4.3 (61 specs) on `main`; it was merged into t
 
 ## D-021 — Capability registry is computed metadata (2026-11-30)
 Doc 61 registry lives in code (`src/domains/capabilities/registry.ts`), not in D1, because it is metadata over authoritative settings and must not become a second editable policy source. Each env flag or auth-policy key maps to at most one capability (unit-tested). Lifecycle (`planned`/`in_development`/`tested`/`deprecated`) is a reviewed code value; nothing is marked `tested` until staging evidence exists. Availability is computed per request. The only runtime control is the operator stop `CAPABILITY_PAUSES`, which can pause but never enable; enforcement happens at mutation points via `assertCapability`. Capabilities for later gates are listed as Planned so nothing in scope is dropped.
+
+## D-022 — MONETIZATION-BASELINE scope and permissions (2026-11-30)
+- Built: doc 52 settings, readiness, placements, content-policy and history tables; one shared `evaluateMonetizationPolicy`; route page-kind registry; admin settings page; pause/resume/activate/readiness/history APIs; public deny-all policy endpoint; inert preview slot. Not built (Planned under their own gates): AdSense loader/CSP, CMP integration, `sponsor_*`, `affiliate_*`, `monetization_report_daily` and reporting sync (docs 54–56).
+- Channel master switches and the global pause are never changed by PATCH: pause/resume/activate are separate, audited actions. Activation always refuses (`channel_not_implemented`) until a channel adapter exists, rather than storing a decorative "on".
+- Permission mapping (doc 09 roles): MFA-assured `admin`/`super_admin` may read and use the emergency pause (pause should be fast); only `super_admin` with recent MFA may change preferences, resume or activate. Staff, vendors, customers, API clients and MCP have no access.
+- Pause retries up to 3 times on a stale revision so a concurrent preference edit can never make an emergency pause fail.
+- `/ads.txt` is intentionally absent (404) until a verified publisher record exists; no placeholder seller line is published.
+- Preview boxes render only in non-production and only on the admin settings page, since no eligible editorial template exists yet.

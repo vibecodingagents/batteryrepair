@@ -744,3 +744,119 @@ export const guestResourceGrants = sqliteTable(
     ),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// MONETIZATION-BASELINE (docs 51–53). Desired intent only; effective policy is
+// computed server-side. All channels default OFF; nothing here can serve ads.
+// ---------------------------------------------------------------------------
+export const monetizationSettings = sqliteTable(
+  "monetization_settings",
+  {
+    id: text("id").primaryKey(),
+    schemaVersion: integer("schema_version").notNull(),
+    revision: integer("revision").notNull(),
+    desiredFlagsJson: text("desired_flags_json").notNull(),
+    updatedBy: text("updated_by"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    check("monetization_settings_singleton_ck", sql`${t.id} = 'singleton'`),
+    check("monetization_settings_revision_ck", sql`${t.revision} >= 1`),
+  ],
+);
+
+export const monetizationProviderReadiness = sqliteTable(
+  "monetization_provider_readiness",
+  {
+    channel: text("channel", {
+      enum: ["adsense", "sponsors", "affiliates", "adsense_reporting"],
+    }).primaryKey(),
+    state: text("state", {
+      enum: ["unconfigured", "pending", "ready", "blocked", "revoked"],
+    }).notNull(),
+    configRevision: integer("config_revision").notNull(),
+    evidenceRef: text("evidence_ref"),
+    checkedAt: integer("checked_at").notNull(),
+    expiresAt: integer("expires_at"),
+    approvedBy: text("approved_by"),
+    approvedAt: integer("approved_at"),
+  },
+  (t) => [
+    check(
+      "monetization_readiness_channel_ck",
+      sql`${t.channel} in ('adsense','sponsors','affiliates','adsense_reporting')`,
+    ),
+    check(
+      "monetization_readiness_state_ck",
+      sql`${t.state} in ('unconfigured','pending','ready','blocked','revoked')`,
+    ),
+  ],
+);
+
+export const monetizationPlacements = sqliteTable(
+  "monetization_placements",
+  {
+    id: text("id").primaryKey(),
+    key: text("key", { enum: ["article_intro_banner", "article_inline_1", "article_sidebar_1"] })
+      .notNull()
+      .unique(),
+    pageKind: text("page_kind", {
+      enum: ["blog_article", "battery_guide", "editorial_news", "vehicle_info_article"],
+    }).notNull(),
+    format: text("format", { enum: ["responsive_display", "in_article"] }).notNull(),
+    enabled: integer("enabled").notNull().default(0),
+    desktop: integer("desktop").notNull(),
+    mobile: integer("mobile").notNull(),
+    /** Public provider slot id; NULL until a real approved unit exists. Never fabricated. */
+    providerSlotId: text("provider_slot_id"),
+    revision: integer("revision").notNull().default(1),
+  },
+  (t) => [
+    check(
+      "monetization_placements_enabled_ck",
+      sql`${t.enabled} in (0,1) and ${t.desktop} in (0,1) and ${t.mobile} in (0,1)`,
+    ),
+  ],
+);
+
+export const monetizationContentPolicy = sqliteTable(
+  "monetization_content_policy",
+  {
+    id: text("id").primaryKey(),
+    contentType: text("content_type", {
+      enum: ["blog_article", "battery_guide", "editorial_news", "vehicle_info_article"],
+    }).notNull(),
+    contentId: text("content_id").notNull(),
+    editorialClass: text("editorial_class").notNull(),
+    approvedForAds: integer("approved_for_ads").notNull().default(0),
+    approvedBy: text("approved_by").references(() => user.id),
+    approvedAt: integer("approved_at"),
+    reviewedRevision: integer("reviewed_revision").notNull(),
+  },
+  (t) => [
+    uniqueIndex("monetization_content_policy_identity_uq").on(t.contentType, t.contentId),
+    check("monetization_content_policy_approved_ck", sql`${t.approvedForAds} in (0,1)`),
+  ],
+);
+
+export const monetizationPolicyHistory = sqliteTable(
+  "monetization_policy_history",
+  {
+    id: text("id").primaryKey(),
+    priorRevision: integer("prior_revision").notNull(),
+    newRevision: integer("new_revision").notNull().unique(),
+    action: text("action", { enum: ["save", "pause", "resume", "activate"] }).notNull(),
+    changedJson: text("changed_json").notNull(),
+    actorId: text("actor_id"),
+    reason: text("reason").notNull(),
+    requestId: text("request_id"),
+    occurredAt: integer("occurred_at").notNull(),
+  },
+  (t) => [
+    check(
+      "monetization_history_action_ck",
+      sql`${t.action} in ('save','pause','resume','activate')`,
+    ),
+    index("monetization_history_occurred_idx").on(t.occurredAt),
+  ],
+);

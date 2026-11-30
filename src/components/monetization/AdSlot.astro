@@ -1,0 +1,23 @@
+---
+/**
+ * Inert ad slot (docs 51, 53). In this release it can only render a local
+ * preview box in non-production; it never loads a provider script, iframe,
+ * pixel or preconnect. Live serving requires a separately gated adapter.
+ */
+interface Props {
+  placementKey: "article_intro_banner" | "article_inline_1" | "article_sidebar_1";
+  preview: boolean;
+}
+const { placementKey, preview } = Astro.props;
+---
+
+{preview && (
+  <aside
+    aria-label="Advertisement preview"
+    data-ad-slot={placementKey}
+    class="my-6 rounded border-2 border-dashed border-graphite/50 bg-white p-4 text-center text-sm"
+  >
+    <p class="font-semibold">Advertisements</p>
+    <p>Ad preview — no live request ({placementKey})</p>
+  </aside>
+)}

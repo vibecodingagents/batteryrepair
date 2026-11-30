@@ -2,7 +2,8 @@ import { expect, test, type Page } from "@playwright/test";
 import { createHmac } from "node:crypto";
 
 const DEMO_PASSWORD = "Local-Demo-Only-2026!";
-const THIRD_PARTY = /googletagmanager|google-analytics|clarity\.ms|doubleclick/;
+const THIRD_PARTY =
+  /googletagmanager|google-analytics|clarity\.ms|doubleclick|googlesyndication|adservice\.google|adsbygoogle|pagead2/;
 
 function base32Decode(s: string): Buffer {
   const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -145,6 +146,19 @@ test("admin must enroll TOTP, then needs TOTP on every new sign-in; private page
     "Needs configuration",
   );
   await expect(page.getByRole("switch")).toHaveCount(0);
+
+  // Monetization Settings (docs 51–53): everything off; pause is immediate.
+  await page.goto("/admin/settings/monetization");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Monetization Settings");
+  await expect(page.getByTestId("monetization-status")).toHaveText("Off");
+  await expect(page.locator('li[data-channel="adsense"]')).toContainText("Planned");
+  await expect(page.getByText("Ad preview — no live request (article_inline_1)")).toBeVisible();
+  page.once("dialog", (d) => d.accept("E2E emergency drill"));
+  await page.getByRole("button", { name: "Pause all public monetization" }).click();
+  await expect(page.getByTestId("monetization-status")).toHaveText("Paused");
+  await page.getByRole("button", { name: "View change history" }).click();
+  await expect(page.getByText(/pause · .*monetization_paused: false → true/)).toBeVisible();
+  expect(hits).toEqual([]);
   expect(hits).toEqual([]);
 
   // New browser context: password alone is not enough.
@@ -238,4 +252,28 @@ test("customer security page lists sessions and signs out other devices; setup r
   expect(JSON.stringify(await session.json())).not.toMatch(/"token"/);
   await page.goto("/setup");
   await expect(page.getByText("There are no pending invitations")).toBeVisible();
+});
+
+test("no ad, analytics or replay network requests on any current route", async ({ page }) => {
+  const hits = trackThirdParty(page);
+  for (const path of [
+    "/",
+    "/login",
+    "/register",
+    "/verify",
+    "/forgot-password",
+    "/reset-password",
+    "/karnataka/bangalore",
+    "/blog/anything",
+    "/ads.txt",
+  ]) {
+    await page.goto(path);
+  }
+  const adsTxt = await page.request.get("/ads.txt");
+  expect(adsTxt.status()).toBe(404);
+  const policy = await (
+    await page.request.get("/api/v1/monetization/policy?contentKey=blog_article:ev-battery-care")
+  ).json();
+  expect(policy).toMatchObject({ allowed: false, slots: [] });
+  expect(hits).toEqual([]);
 });

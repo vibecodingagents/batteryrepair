@@ -36,6 +36,14 @@ export const ROUTE_REGISTRY: Record<string, RouteTracking> = {
   "/api/v1/admin/invites/[id]/revoke": { kind: "excluded", reason: "api" },
   "/admin/capabilities": { kind: "excluded", reason: "private" },
   "/api/v1/admin/capabilities": { kind: "excluded", reason: "api" },
+  "/admin/settings/monetization": { kind: "excluded", reason: "private" },
+  "/api/v1/admin/monetization/settings": { kind: "excluded", reason: "api" },
+  "/api/v1/admin/monetization/pause": { kind: "excluded", reason: "api" },
+  "/api/v1/admin/monetization/resume": { kind: "excluded", reason: "api" },
+  "/api/v1/admin/monetization/activate": { kind: "excluded", reason: "api" },
+  "/api/v1/admin/monetization/history": { kind: "excluded", reason: "api" },
+  "/api/v1/admin/monetization/readiness/check": { kind: "excluded", reason: "api" },
+  "/api/v1/monetization/policy": { kind: "excluded", reason: "api" },
   "/robots.txt": { kind: "excluded", reason: "machine" },
 };
 

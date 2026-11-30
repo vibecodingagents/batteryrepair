@@ -36,3 +36,25 @@ export function sameOrigin(request: Request, appBaseUrl: string): boolean {
   const origin = request.headers.get("origin");
   return origin === appBaseUrl;
 }
+
+export type MonetizationAction = "read" | "configure" | "activate" | "pause" | "resume";
+
+/**
+ * Doc 52 permissions mapped to existing roles (doc 09): any MFA-assured admin
+ * may read and use the emergency pause; only the security admin (super_admin)
+ * with recent MFA may change preferences, activate or resume. Staff, vendors,
+ * customers, API clients and MCP have no monetization access.
+ */
+export function requireMonetization(
+  actor: Actor | null,
+  requestId: string,
+  action: MonetizationAction,
+): Response | Actor {
+  if (!actor) return problem(401, "unauthenticated", requestId);
+  const portal = decidePortalAccess(actor, "admin");
+  if (!portal.allow) return problem(403, "forbidden", requestId);
+  if (action === "read" || action === "pause") return actor;
+  if (!hasRole(actor, SECURITY_ADMIN_ROLES)) return problem(403, "forbidden", requestId);
+  if (!hasRecentMfa(actor)) return problem(403, "recent_mfa_required", requestId);
+  return actor;
+}

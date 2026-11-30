@@ -36,6 +36,20 @@
       "when": 1796060113522,
       "tag": "0004_auth_cleanup_job",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796060781900,
+      "tag": "0005_monetization_baseline",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796060782495,
+      "tag": "0006_monetization_seed",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,43 @@
+---
+import Private from "../../../layouts/Private.astro";
+import MonetizationSettings from "../../../components/react/MonetizationSettings";
+import AdSlot from "../../../components/monetization/AdSlot.astro";
+import { enforcePortal } from "../../../lib/http/portal";
+import { DENIED_PAGE_KINDS, ELIGIBLE_PAGE_KINDS } from "../../../domains/monetization/policy";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+const preview = Astro.locals.config.appEnv !== "production";
+---
+
+<Private title="Monetization Settings" portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    › Settings › Monetization
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">Advertisement &amp; Monetization Settings</h1>
+  <p class="mt-1 max-w-3xl">
+    All channels are optional and off. Ads never appear on service, booking, catalogue, checkout,
+    account, staff or error pages. No ad provider is contacted from this page.
+  </p>
+  <div class="mt-6 max-w-3xl space-y-6">
+    <MonetizationSettings client:load />
+    <section class="rounded bg-white p-4" aria-labelledby="excl-h">
+      <h2 id="excl-h" class="text-lg font-semibold">
+        Content eligibility (locked)
+      </h2>
+      <p class="text-sm">Eligible after editorial review: {ELIGIBLE_PAGE_KINDS.join(", ")}.</p>
+      <p class="text-sm">Always excluded: {DENIED_PAGE_KINDS.join(", ")}.</p>
+    </section>
+    {preview && (
+      <section aria-labelledby="prev-h">
+        <h2 id="prev-h" class="text-lg font-semibold">
+          Layout preview
+        </h2>
+        <AdSlot placementKey="article_intro_banner" preview />
+        <AdSlot placementKey="article_inline_1" preview />
+      </section>
+    )}
+  </div>
+</Private>
