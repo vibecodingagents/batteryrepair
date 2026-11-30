@@ -48,6 +48,11 @@ export const FEATURE_FLAGS = {
     gate: "CORE-RELEASE + operator approval",
     externalEffect: true,
   },
+  first_party_analytics: {
+    description: "Consent-gated first-party aggregate event intake (no third parties)",
+    gate: "PUBLIC-CATALOGUE",
+    externalEffect: false,
+  },
   third_party_analytics: {
     description: "Consent-gated GA4/GTM on public pages",
     gate: "PUBLIC-CATALOGUE + approval",

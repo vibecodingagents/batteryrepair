@@ -1,6 +1,7 @@
 ---
 import "../styles/global.css";
 import DemoBanner from "../components/astro/DemoBanner.astro";
+import AnalyticsConfig from "../components/analytics/AnalyticsConfig.astro";
 
 interface Props {
   title: string;
@@ -23,8 +24,12 @@ const nav = [
   { href: "/locations", label: "Locations" },
 ];
 const here = Astro.url.pathname;
-// No third-party tags are rendered here; the consent-gated adapter decides
-// per request (docs 16, 18) and private layouts never load any.
+// Third-party tags are never rendered server-side; AnalyticsConfig emits an
+// inert, cookie-independent config and the client loads tags only after
+// consent (docs 16, 18). Private layouts never include it.
+const analyticsActive =
+  config.flags.first_party_analytics ||
+  (config.flags.third_party_analytics && !!config.publicGtmId);
 ---
 
 <!doctype html>
@@ -188,9 +193,21 @@ const here = Astro.url.pathname;
           </ul>
         </div>
       </div>
+      {analyticsActive && (
+        <p class="mx-auto max-w-6xl px-4 pb-2 text-sm">
+          <button type="button" class="underline" data-consent-settings>
+            Analytics settings
+          </button>{" "}
+          ·
+          <button type="button" class="underline" data-consent-withdraw>
+            Withdraw analytics consent
+          </button>
+        </p>
+      )}
       <p class="mx-auto max-w-6xl px-4 pb-6 text-sm">
         © BatteryRepair.in. Business details pending verification.
       </p>
     </footer>
+    <AnalyticsConfig />
   </body>
 </html>

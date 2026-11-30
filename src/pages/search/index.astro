@@ -48,6 +48,15 @@ const groups = [
       </EmptyState>
     </div>
   )}
+  {q.length >= 2 && (
+    <div
+      id="search-meta"
+      hidden
+      data-bucket={
+        hits.length === 0 ? "0" : hits.length <= 5 ? "1-5" : hits.length <= 20 ? "6-20" : "21+"
+      }
+    ></div>
+  )}
   {hits.length > 0 && (
     <div class="mt-6 space-y-6" data-result-count={hits.length}>
       {groups.map((g) => {
@@ -74,3 +83,19 @@ const groups = [
     </div>
   )}
 </Public>
+<script>
+  // Only a result bucket is reported; the typed query never leaves the page.
+  import { trackPublicEvent } from "../../components/react/track";
+  const meta = document.getElementById("search-meta");
+  if (meta) {
+    const bucket = meta.dataset.bucket ?? "0";
+    window.addEventListener("load", () => {
+      trackPublicEvent("search", {
+        search_term: "other",
+        search_type: "all",
+        result_count_bucket: bucket,
+      });
+      if (bucket === "0") trackPublicEvent("search_no_results", { search_type: "all" });
+    });
+  }
+</script>

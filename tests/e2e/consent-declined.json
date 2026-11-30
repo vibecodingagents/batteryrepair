@@ -1,0 +1,15 @@
+{
+  "cookies": [
+    {
+      "name": "br_consent",
+      "value": "v%3D2026-11-draft-1%7Ca%3D0%7Cad%3D0",
+      "domain": "localhost",
+      "path": "/",
+      "expires": -1,
+      "httpOnly": false,
+      "secure": false,
+      "sameSite": "Lax"
+    }
+  ],
+  "origins": []
+}

@@ -4,11 +4,10 @@
  * effectively enabled AND consent is granted, events are dropped locally.
  * Only allowlisted event names/fields are accepted by the adapter.
  */
-type Sink = (name: string, payload: Record<string, string>) => void;
 
 declare global {
   interface Window {
-    __brTrack?: Sink;
+    __brTrack?: ((name: string, payload: Record<string, string>) => void) | undefined;
   }
 }
 

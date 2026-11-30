@@ -183,3 +183,17 @@ describe("tracked routes use registered page groups", () => {
     }
   });
 });
+
+describe("browser client allowlist stays in sync with the server registry", () => {
+  it("client events = registry events that browsers may send", async () => {
+    const { CLIENT_EVENTS } = await import("../../src/components/analytics/client");
+    const browserAllowed = Object.entries(EVENT_REGISTRY)
+      .filter(
+        ([, d]) =>
+          d.destination !== "internal_only" && !("serverConfirmed" in d && d.serverConfirmed),
+      )
+      .map(([k]) => k)
+      .sort();
+    expect([...CLIENT_EVENTS].sort()).toEqual(browserAllowed);
+  });
+});

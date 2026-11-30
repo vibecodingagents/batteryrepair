@@ -2,17 +2,33 @@
 
 - **Kit version:** 4.3 (merged from `main` on 2026-11-30; Phase 0 below was built against v4.0 and remains valid — only docs changed).
 - **Selected release profile (planning target):** BANGALORE-REPAIR (doc 13 default). VENDOR-REFERRALS and STORE-CHECKOUT stay Planned behind their own gates.
-- **Current gate:** CORE-FOUNDATION, AUTH-FOUNDATION and MONETIZATION-BASELINE — local implementation complete and tested; staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
+- **Current gate:** PUBLIC-CATALOGUE — local implementation largely complete (see "PUBLIC-CATALOGUE evidence" and its open items). CORE-FOUNDATION, AUTH-FOUNDATION and MONETIZATION-BASELINE are complete locally; staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
 - **Last updated:** 2026-11-30
-- **Next step:** PUBLIC-CATALOGUE (Phase 1): public templates, data-driven Karnataka/Bangalore routes, vehicle catalogue and finder, catalogue admin, consent-gated analytics adapter.
+- **Next step:** Close the PUBLIC-CATALOGUE open items (admin field editing, `/admin/analytics` shell with honest unconfigured states), then INQUIRY-CRM (Phase 2).
 
 ## v4.3 gate mapping
 | v4.3 gate | Status | Notes |
 |---|---|---|
 | CORE-FOUNDATION | ✅ local · ⏳ staging | Doc 61 capability registry done (see below). Open: isolated **staging** D1/R2/cron proof (needs approval); generic outbox helper arrives with its first producer (INQUIRY-CRM). |
 | AUTH-FOUNDATION | ✅ local · ⏳ staging | See "AUTH-FOUNDATION evidence" below. Not yet: live Resend adapter, real Turnstile widget, readiness-approval operator command, remote owner-grant procedure, real Google test (no credentials), reviewed privileged recovery rehearsal (D-020). |
+| PUBLIC-CATALOGUE | ◐ local | See "PUBLIC-CATALOGUE evidence". Open: admin field editing (summaries, prices, new products/services by form), `/admin/analytics` overview with unconfigured provider states, real business/policy content (owner input), staging evidence. |
 | MONETIZATION-BASELINE | ✅ local | See "MONETIZATION-BASELINE evidence". Sponsor/affiliate/reporting tables and adapters stay Planned under their own gates. |
 | Gate 0A (OTP) | **Retired** | Doc 50 supersedes it. Email/SMS/WhatsApp OTP are now AUTH-EMAIL-OTP / AUTH-SMS-OTP / AUTH-WHATSAPP-OTP expansion gates; no MSG91/WhatsApp account is needed for launch. |
+
+## PUBLIC-CATALOGUE evidence (2026-11-30)
+| Requirement (doc 13) | Implementation | Test evidence |
+|---|---|---|
+| Catalogue and coverage schema; national catalogue separate from service geography | Migrations 0007–0009: location aliases, vehicle categories/brands/models/variants, data sources, battery specs (scaled units; verified only with source + owner + reviewer + review date), services + coverage (explicit local slugs), product categories (real taxonomy names only), products (paise; high-voltage can never be checkout), product compatibility (verified requires evidence), search aliases, FTS5 projection, user permissions, catalogue imports | `catalogue.test.ts` |
+| Draft Karnataka/Bangalore and nine areas; synthetic products/vehicles; demo isolated from production | Local seed: fictional brands (Demo Motors, Example EV Co), Bangalore + Whitefield/Koramangala published as demo, others draft; every fitment state. Repositories hide `is_demo` rows in production | integration: production flag returns no demo; E2E demo banner |
+| Responsive pages: home, repair hub/services, locations, state/city/service/area, vehicle category/brand/model/variant, battery/parts sections and listings, product, finder, search | `src/pages/**` (data-driven; reserved slugs and drafts 404; alias 301) | E2E `catalogue.spec.ts`, `finder.spec.ts` (360 px + desktop, no horizontal scroll, no-JS menu/search) |
+| Unknown/verified/rejected fitment; quote-only restrictions | `effectiveFitment` (expired/withdrawn verified → re-review), doc 07 CTA matrix | unit CTA matrix; integration fitment; E2E pack → "Book inspection", charger → quote, rejected never recommended, unverified specs "Unknown" |
+| Search | Exact SKU/OEM first, aliases, escaped FTS5 prefix tokens, published-only, noindex results | integration (operator/SQL injection inert), E2E |
+| Admin catalogue/coverage editing, import preview, evidence lifecycle, role separation | Explicit permission grants; status workflow with publish gates; fitment review queue (verify needs source + review ≤ 2 years; reject; withdraw); coverage toggles; CSV import preview/commit (drafts only, once per checksum, formula cells rejected) | `catalogue-admin.test.ts` (9); E2E admin flow |
+| Metadata, canonical, sitemap, breadcrumbs | Per-page titles/descriptions, self-canonical only when indexable, BreadcrumbList JSON-LD, DB sitemap (published only), robots lists sitemap in production; no Product/Offer markup (no eligible offers) | E2E sitemap, JSON-LD |
+| Route/event coverage registry; consent; no tags on private boundaries | Every route in the analytics registry and monetization page-kind registry (unit-enforced); consent banner (accept/decline/withdraw); cookie-independent HTML; GTM only when flag + ID + consent (cannot be enabled in local/test); first-party intake with consent proof, allowlist, dedupe, rate limit, daily budget | unit (registry coverage, client/server allowlist sync); integration intake (5); E2E analytics (template-only page_view, typed search never sent, withdraw, private pages clean, HTML identical with/without consent cookie) |
+| Second synthetic city/model through records only (doc 61) | Admin publishes Mysore via records | E2E (local); staging pending |
+
+**Open items (not claimed complete):** admin forms for editing record fields and creating products/services (imported models cannot be published until a summary can be added); `/admin/analytics` overview UI with honest unconfigured provider states; GTM path untested against a real container (no ID, flag locked off locally); real business, policy and coverage content (owner input, doc 60); staging run.
 
 ## MONETIZATION-BASELINE evidence (2026-11-30)
 | Requirement (docs 13, 51–53) | Implementation | Test evidence |
@@ -88,12 +104,12 @@
 | Command | Result |
 |---|---|
 | `npm run lint` / `format:check` / `typecheck` | ✅ exit 0; typecheck 0 errors, 0 warnings |
-| `npm run test:unit` | ✅ **60 passed** (incl. capability registry, monetization) |
-| `npm run test:integration` (workerd) | ✅ 11 files, **76 passed** |
+| `npm run test:unit` | ✅ **68 passed** |
+| `npm run test:integration` (workerd) | ✅ 16 files, **105 passed** |
 | `npx wrangler d1 migrations apply DB --local` | ✅ 0002–0004 applied |
 | `npm run build` | ✅ |
-| `CI=1 npx playwright test --trace off` | ✅ **19 passed**, 1 skipped by design |
-| `wrangler deploy --dry-run` (app / jobs) | ✅ 3,048.99 KiB / 676.61 KiB gzip; 6.22 KiB — nothing uploaded |
+| `CI=1 npx playwright test --trace off` | ✅ **42 passed**, 2 skipped by design |
+| `wrangler deploy --dry-run` (app / jobs) | ✅ 3,311.41 KiB / 727.58 KiB gzip; 6.22 KiB — nothing uploaded |
 | `npm audit --audit-level=high --omit=dev` | ✅ exit 0 |
 | `npm run owner:grant:local` | ✅ creates one grant; second attempt and `--remote` refused |
 
@@ -135,4 +151,4 @@
 All 19 environment flags are **off** (`FEATURE_FLAGS=""`); external-effect flags cannot be enabled in local/test. Customer auth methods moved to the doc 50 policy: desired defaults seeded per doc 50; effective locally = email/password, verification, reset; Google off (not configured); guest booking/checkout blocked (features not built); all OTP Planned/off. No staging/production environments are configured.
 
 ## Next step
-PUBLIC-CATALOGUE (Phase 1). Before staging UAT: Resend adapter, Turnstile widget, readiness-approval operator command (D-020).
+Close PUBLIC-CATALOGUE open items (admin field editing, `/admin/analytics` shell), then INQUIRY-CRM (Phase 2). Before staging UAT: Resend adapter, Turnstile widget, readiness-approval operator command (D-020).

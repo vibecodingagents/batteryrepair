@@ -8,7 +8,13 @@ export default defineConfig({
   workers: 1,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
-  use: { baseURL: `http://localhost:${PORT}`, trace: "off" },
+  // Default: analytics consent already declined, so the banner never overlays
+  // UI under test. tests/e2e/analytics.spec.ts uses a fresh context.
+  use: {
+    baseURL: `http://localhost:${PORT}`,
+    trace: "off",
+    storageState: "tests/e2e/consent-declined.json",
+  },
   projects: [
     { name: "mobile-360", use: { ...devices["Pixel 5"], viewport: { width: 360, height: 780 } } },
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },

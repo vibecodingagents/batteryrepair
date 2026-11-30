@@ -93,3 +93,12 @@ Doc 61 registry lives in code (`src/domains/capabilities/registry.ts`), not in D
 - Pause retries up to 3 times on a stale revision so a concurrent preference edit can never make an emergency pause fail.
 - `/ads.txt` is intentionally absent (404) until a verified publisher record exists; no placeholder seller line is published.
 - Preview boxes render only in non-production and only on the admin settings page, since no eligible editorial template exists yet.
+
+## D-023 — PUBLIC-CATALOGUE design choices (2026-11-30)
+- **Demo isolation:** demo rows are visible whenever `APP_ENV` ≠ `production`; production repositories bind `is_demo = 0`. Seeds refuse remote targets. Demo brands/models/products are fictional ("Demo Motors (synthetic)") so no real vehicle gets invented specifications.
+- **Real taxonomy, no claims:** vehicle and product category names (doc 02) are seeded as published non-demo rows because they are taxonomy, not service/stock claims. Empty listings render honest empty states and are `noindex`.
+- **Fitment:** verified only when status verified + current decision + source + reviewer + unexpired review date; otherwise "Fitment verification required". Product pages list verified fitments only; private reviewer notes are never selected by public queries. Product/Offer JSON-LD is omitted until real price/stock/eligibility exist.
+- **SQL interpolation rule kept absolute:** query fragments were inlined rather than relaxing the lint rule.
+- **Admin mutations:** HTML form POST → endpoint → 303 back (POST/Redirect/GET); messages come from fixed allowlists (no reflected input). Permissions are explicit grants (`user_permissions`), separate from the admin role; MFA-assured admin portal access is still required.
+- **Imports:** models/variants CSV only for now (spec and fitment CSV imports later); commit creates drafts only and imported fitment would default to pending.
+- **Analytics:** HTML is cookie-independent (cache-safe); the client decides after reading consent. `first_party_analytics` flag added (no external effect; on only in E2E). GTM loading code exists but has never run against a real container — it stays untested until an approved staging container exists. Typed search text is never sent: `search_term` is always `other` plus a result bucket.

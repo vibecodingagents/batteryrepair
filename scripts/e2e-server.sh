@@ -13,4 +13,5 @@ exec npx wrangler dev -c dist/server/wrangler.json --local --port "$PORT" --pers
   --var APP_ENV:test \
   --var "APP_BASE_URL:http://localhost:${PORT}" \
   --var "BETTER_AUTH_URL:http://localhost:${PORT}" \
-  --var BETTER_AUTH_SECRET:local-test-secret-not-for-production-use-0000
+  --var BETTER_AUTH_SECRET:local-test-secret-not-for-production-use-0000 \
+  --var FEATURE_FLAGS:first_party_analytics

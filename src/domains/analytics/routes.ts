@@ -82,6 +82,7 @@ export const ROUTE_REGISTRY: Record<string, RouteTracking> = {
   "/admin/catalogue/import": { kind: "excluded", reason: "private" },
   "/admin/locations": { kind: "excluded", reason: "private" },
   "/api/v1/admin/catalogue/actions": { kind: "excluded", reason: "api" },
+  "/api/v1/analytics/events": { kind: "excluded", reason: "api" },
   "/robots.txt": { kind: "excluded", reason: "machine" },
 };
 
