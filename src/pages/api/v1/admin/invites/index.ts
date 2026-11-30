@@ -8,6 +8,12 @@ import { normalizeEmail } from "../../../../../lib/auth/gate";
 import { json, problem } from "../../../../../lib/http/json";
 import { requireSecurityAdmin, sameOrigin } from "../../../../../lib/http/guards";
 
+import {
+  assertCapability,
+  CapabilityUnavailableError,
+} from "../../../../../domains/capabilities/registry";
+import { loadCapabilityContext } from "../../../../../domains/capabilities/context";
+
 export const prerender = false;
 
 const bodySchema = z.strictObject({
@@ -19,6 +25,13 @@ const bodySchema = z.strictObject({
 export const POST: APIRoute = async ({ request, locals }) => {
   if (!sameOrigin(request, locals.config.appBaseUrl))
     return problem(403, "bad_origin", locals.requestId);
+  try {
+    assertCapability(await loadCapabilityContext(env.DB, locals.config), "auth.privileged_invites");
+  } catch (err) {
+    if (err instanceof CapabilityUnavailableError)
+      return problem(503, "capability_unavailable", locals.requestId);
+    throw err;
+  }
   const guard = requireSecurityAdmin(locals.actor, locals.requestId, { recentMfa: true });
   if (guard instanceof Response) return guard;
   let body: z.infer<typeof bodySchema>;

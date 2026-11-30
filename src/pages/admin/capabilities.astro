@@ -1,0 +1,139 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../layouts/Private.astro";
+import { enforcePortal } from "../../lib/http/portal";
+import { loadCapabilityContext } from "../../domains/capabilities/context";
+import { computeCapabilities, unknownPauseKeys } from "../../domains/capabilities/registry";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+const { config } = Astro.locals;
+const ctx = await loadCapabilityContext(env.DB, config);
+const caps = [...computeCapabilities(ctx).values()];
+const warnings = unknownPauseKeys(ctx);
+const counts = caps.reduce<Record<string, number>>(
+  (acc, c) => ((acc[c.state] = (acc[c.state] ?? 0) + 1), acc),
+  {},
+);
+const providers = [
+  { name: "Google OAuth", configured: !!config.providers.google },
+  { name: "Resend email", configured: config.providers.resendConfigured },
+  { name: "Turnstile", configured: !!config.providers.turnstile },
+  { name: "GTM container", configured: !!config.publicGtmId },
+];
+---
+
+<Private title="Capabilities" portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    › Capabilities
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">Capabilities and readiness</h1>
+  <p class="mt-1 max-w-3xl">
+    Read-only view computed from the authoritative settings. Change a capability on its own settings
+    page or through the environment configuration; this page never switches anything on.
+  </p>
+
+  <section class="mt-6 rounded bg-white p-4" aria-labelledby="env-h">
+    <h2 id="env-h" class="text-lg font-semibold">
+      Environment
+    </h2>
+    <p>
+      Environment: <strong>{config.appEnv}</strong> · Indexable: {config.indexable ? "yes" : "no"} ·
+      Paused capabilities:{" "}
+      {config.capabilityPauses.size === 0 ? "none" : [...config.capabilityPauses].join(", ")}
+    </p>
+    <ul class="mt-2 text-sm">
+      {providers.map((p) => (
+        <li>
+          {p.name}: {p.configured ? "configured (approval checked separately)" : "not configured"}
+        </li>
+      ))}
+    </ul>
+    {warnings.map((w) => (
+      <p role="alert" class="mt-2 text-warning">
+        Unknown capability in CAPABILITY_PAUSES: {w}
+      </p>
+    ))}
+    <p class="mt-2 text-sm">
+      {Object.entries(counts)
+        .map(([s, n]) => `${s}: ${n}`)
+        .join(" · ")}
+    </p>
+  </section>
+
+  <div class="mt-6 overflow-x-auto">
+    <table class="w-full min-w-[720px] border-collapse bg-white text-sm">
+      <caption class="sr-only">Capabilities</caption>
+      <thead>
+        <tr class="text-left">
+          <th scope="col" class="p-2">
+            Capability
+          </th>
+          <th scope="col" class="p-2">
+            State
+          </th>
+          <th scope="col" class="p-2">
+            Why / dependencies
+          </th>
+          <th scope="col" class="p-2">
+            Gate · Owner
+          </th>
+          <th scope="col" class="p-2">
+            If paused
+          </th>
+          <th scope="col" class="p-2">
+            Next action
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {caps.map((c) => (
+          <tr class="border-t border-black/10 align-top" data-capability={c.key}>
+            <td class="p-2">
+              <strong>{c.label}</strong>
+              <br />
+              <code>{c.key}</code>
+              {c.mapsTo && (
+                <>
+                  <br />
+                  <span>Source: {c.mapsTo}</span>
+                </>
+              )}
+            </td>
+            <td class="p-2">
+              <span class="rounded border border-graphite px-2 py-0.5 font-semibold">
+                {c.state}
+              </span>
+            </td>
+            <td class="p-2">
+              {c.reason ?? "—"}
+              {c.dependencies.length > 0 && (
+                <>
+                  <br />
+                  Depends on: {c.dependencies.map((d) => `${d.key} (${d.state})`).join(", ")}
+                </>
+              )}
+            </td>
+            <td class="p-2">
+              {c.gate}
+              <br />
+              {c.ownerRole}
+            </td>
+            <td class="p-2">{c.pauseBehavior}</td>
+            <td class="p-2">
+              {c.nextAction}
+              {c.evidence.length > 0 && (
+                <>
+                  <br />
+                  <span>Evidence: {c.evidence.join(", ")}</span>
+                </>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</Private>

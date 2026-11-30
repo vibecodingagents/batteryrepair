@@ -2,17 +2,23 @@
 
 - **Kit version:** 4.3 (merged from `main` on 2026-11-30; Phase 0 below was built against v4.0 and remains valid — only docs changed).
 - **Selected release profile (planning target):** BANGALORE-REPAIR (doc 13 default). VENDOR-REFERRALS and STORE-CHECKOUT stay Planned behind their own gates.
-- **Current gate:** AUTH-FOUNDATION — local implementation complete and tested; staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
+- **Current gate:** CORE-FOUNDATION and AUTH-FOUNDATION — local implementation complete and tested (incl. doc 61 capability registry); staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
 - **Last updated:** 2026-11-30
-- **Next step:** CORE-FOUNDATION remainder (doc 61 capability registry with Planned/Blocked/Ready/Enabled/Paused states), then MONETIZATION-BASELINE, then PUBLIC-CATALOGUE.
+- **Next step:** MONETIZATION-BASELINE (docs 51–56: settings, typed policy, fake provider, everything off, excluded-route tests), then PUBLIC-CATALOGUE (Phase 1).
 
 ## v4.3 gate mapping
 | v4.3 gate | Status | Notes |
 |---|---|---|
-| CORE-FOUNDATION | ◐ local done | Missing from v4.3: typed capability/dependency registry with Planned/Blocked/Ready/Enabled/Paused states and per-feature stop behaviour (doc 61; current `src/lib/flags` is a precursor), configuration/readiness status, idempotency/outbox helpers beyond the tables, and isolated **staging** D1/R2 (needs approval). |
+| CORE-FOUNDATION | ✅ local · ⏳ staging | Doc 61 capability registry done (see below). Open: isolated **staging** D1/R2/cron proof (needs approval); generic outbox helper arrives with its first producer (INQUIRY-CRM). |
 | AUTH-FOUNDATION | ✅ local · ⏳ staging | See "AUTH-FOUNDATION evidence" below. Not yet: live Resend adapter, real Turnstile widget, readiness-approval operator command, remote owner-grant procedure, real Google test (no credentials), reviewed privileged recovery rehearsal (D-020). |
 | MONETIZATION-BASELINE | Planned | Docs 51–56: settings + typed policy with fake provider, all channels off, excluded-route tests. |
 | Gate 0A (OTP) | **Retired** | Doc 50 supersedes it. Email/SMS/WhatsApp OTP are now AUTH-EMAIL-OTP / AUTH-SMS-OTP / AUTH-WHATSAPP-OTP expansion gates; no MSG91/WhatsApp account is needed for launch. |
+
+## Doc 61 capability registry evidence (2026-11-30)
+- `src/domains/capabilities/registry.ts`: 27 typed capabilities (key, label, domain, spec refs, gate, release profiles, dependencies, owner role, lifecycle, implementation version, single mapping to an env flag or auth-policy key, pause behaviour, evidence, next action). States computed — never stored — from the doc 50 policy, env flags and provider configuration: Planned / In development (lifecycle) and Enabled / Ready / Needs configuration / Blocked / Paused / Deprecated (availability).
+- Operator stop: `CAPABILITY_PAUSES` (comma list); unknown keys surface as warnings. `assertCapability` enforces at the mutation point: wired into invite create/accept and owner-setup completion.
+- `/admin/capabilities` (MFA-assured admins, read-only, no switches) and `GET /api/v1/admin/capabilities`; environment/provider configuration status shown without secrets.
+- Tests: `tests/unit/capabilities.test.ts` (9: metadata integrity, single mapping, planned never Enabled, policy-derived states, fail-closed without policy, pause + dependant Blocked, all doc 61 states with fake capabilities, cycle detection); `tests/integration/capabilities.test.ts` (direct API blocked while paused even for a security admin; admin-only view, no secrets); E2E admin capability page.
 
 ## AUTH-FOUNDATION evidence (2026-11-30)
 | Requirement (doc 13 / 29 / 50) | Implementation | Test evidence |
@@ -70,8 +76,8 @@
 | Command | Result |
 |---|---|
 | `npm run lint` / `format:check` / `typecheck` | ✅ exit 0; typecheck 0 errors, 0 warnings |
-| `npm run test:unit` | ✅ **41 passed** |
-| `npm run test:integration` (workerd) | ✅ 9 files, **63 passed** |
+| `npm run test:unit` | ✅ **50 passed** (incl. capability registry) |
+| `npm run test:integration` (workerd) | ✅ 10 files, **65 passed** |
 | `npx wrangler d1 migrations apply DB --local` | ✅ 0002–0004 applied |
 | `npm run build` | ✅ |
 | `CI=1 npx playwright test --trace off` | ✅ **17 passed**, 1 skipped by design |
@@ -117,4 +123,4 @@
 All 19 environment flags are **off** (`FEATURE_FLAGS=""`); external-effect flags cannot be enabled in local/test. Customer auth methods moved to the doc 50 policy: desired defaults seeded per doc 50; effective locally = email/password, verification, reset; Google off (not configured); guest booking/checkout blocked (features not built); all OTP Planned/off. No staging/production environments are configured.
 
 ## Next step
-CORE-FOUNDATION remainder: doc 61 typed capability/dependency registry (Planned/Blocked/Ready/Enabled/Paused with honest reasons) and configuration/readiness status page. Then MONETIZATION-BASELINE (docs 51–56, all channels off) and PUBLIC-CATALOGUE (Phase 1). Before staging UAT: Resend adapter, Turnstile widget, readiness-approval operator command (D-020).
+MONETIZATION-BASELINE (docs 51–56, all channels off), then PUBLIC-CATALOGUE (Phase 1). Before staging UAT: Resend adapter, Turnstile widget, readiness-approval operator command (D-020).

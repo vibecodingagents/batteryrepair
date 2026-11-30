@@ -134,6 +134,17 @@ test("admin must enroll TOTP, then needs TOTP on every new sign-in; private page
   await expect(page.getByText(/Saved\. Policy version 2/)).toBeVisible();
   await page.getByRole("button", { name: "View change history" }).click();
   await expect(page.getByText(/auth_guest_checkout: true → false/)).toBeVisible();
+
+  // Doc 61 capability view: read-only, honest states.
+  await page.goto("/admin/capabilities");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Capabilities and readiness");
+  await expect(page.locator('tr[data-capability="auth.email_password"]')).toContainText("Enabled");
+  await expect(page.locator('tr[data-capability="auth.sms_otp"]')).toContainText("Planned");
+  await expect(page.locator('tr[data-capability="commerce.checkout"]')).toContainText("Planned");
+  await expect(page.locator('tr[data-capability="auth.google"]')).toContainText(
+    "Needs configuration",
+  );
+  await expect(page.getByRole("switch")).toHaveCount(0);
   expect(hits).toEqual([]);
 
   // New browser context: password alone is not enough.

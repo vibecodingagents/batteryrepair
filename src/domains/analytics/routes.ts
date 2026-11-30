@@ -34,6 +34,8 @@ export const ROUTE_REGISTRY: Record<string, RouteTracking> = {
   "/api/v1/setup/invites/[id]/accept": { kind: "excluded", reason: "api" },
   "/api/v1/admin/invites": { kind: "excluded", reason: "api" },
   "/api/v1/admin/invites/[id]/revoke": { kind: "excluded", reason: "api" },
+  "/admin/capabilities": { kind: "excluded", reason: "private" },
+  "/api/v1/admin/capabilities": { kind: "excluded", reason: "api" },
   "/robots.txt": { kind: "excluded", reason: "machine" },
 };
 

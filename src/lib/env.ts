@@ -48,6 +48,8 @@ const rawSchema = z.object({
     .or(z.literal("").transform(() => undefined)),
   /** Environment emergency stop: comma list of auth methods forced off. */
   AUTH_DISABLED_METHODS: z.string().optional().default(""),
+  /** Environment operator stop: comma list of doc 61 capability keys to pause. */
+  CAPABILITY_PAUSES: z.string().optional().default(""),
 });
 
 export interface ProviderConfig {
@@ -66,6 +68,7 @@ export interface ServerConfig {
   providers: ProviderConfig;
   /** Auth methods forced off by the environment emergency stop. */
   authDisabledMethods: ReadonlySet<string>;
+  capabilityPauses: ReadonlySet<string>;
   /** Only production may be indexed; every other environment is noindex. */
   indexable: boolean;
 }
@@ -136,6 +139,11 @@ export function parseServerConfig(env: Record<string, unknown>): ServerConfig {
     },
     authDisabledMethods: new Set(
       raw.AUTH_DISABLED_METHODS.split(",")
+        .map((m) => m.trim())
+        .filter(Boolean),
+    ),
+    capabilityPauses: new Set(
+      raw.CAPABILITY_PAUSES.split(",")
         .map((m) => m.trim())
         .filter(Boolean),
     ),
