@@ -50,6 +50,20 @@
       "when": 1796060782495,
       "tag": "0006_monetization_seed",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796061435926,
+      "tag": "0007_catalogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796061436564,
+      "tag": "0008_catalogue_search",
+      "breakpoints": true
     }
   ]
 }

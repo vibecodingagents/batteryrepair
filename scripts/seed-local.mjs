@@ -79,6 +79,79 @@ for (const u of f.users) {
   }
 }
 
+// ---- Catalogue demo (PUBLIC-CATALOGUE) ----
+const adminId = id("user", "admin");
+for (const sk of f.publishedDemo.states)
+  sql.push(
+    `UPDATE states SET publish_status = 'published' WHERE id = ${q(id("state", sk))} AND is_demo = 1;`,
+  );
+for (const ck of f.publishedDemo.cities)
+  sql.push(
+    `UPDATE cities SET publish_status = 'published' WHERE id = ${q(id("city", ck))} AND is_demo = 1;`,
+  );
+for (const a of f.publishedDemo.areas)
+  sql.push(
+    `UPDATE service_areas SET publish_status = 'published' WHERE id = ${q(id("area", a))} AND is_demo = 1;`,
+  );
+for (const al of f.cityAliases) {
+  sql.push(
+    `INSERT INTO location_aliases (id,entity_type,parent_scope,alias_slug,entity_id,active) VALUES (${q(id("alias", al.alias))},'city',${q(id("state", al.state))},${q(al.alias)},${q(id("city", al.city))},1) ON CONFLICT DO NOTHING;`,
+  );
+}
+const svcId = (slug) => id("service", slug);
+for (const sv of f.services) {
+  sql.push(
+    `INSERT INTO services (id,slug,local_slug,name,summary,vehicle_category_id,hazard_class,publish_status,is_demo,updated_at) VALUES (${q(svcId(sv.slug))},${q(sv.slug)},${q(sv.localSlug)},${q(sv.name)},${q(sv.summary)},${q(sv.categoryId)},${q(sv.hazard)},'published',1,${now}) ON CONFLICT(slug) DO NOTHING;`,
+  );
+}
+for (const c of f.coverage) {
+  const areaId = c.area ? id("area", c.area) : null;
+  sql.push(
+    `INSERT INTO service_coverage (id,service_id,city_id,area_id,area_scope,branch_id,mode,active,is_demo) VALUES (${q(id("coverage", `${c.service}:${c.city}:${c.area ?? ""}:${c.mode}`))},${q(svcId(c.service))},${q(id("city", c.city))},${q(areaId)},${q(areaId ?? "")},${q(id("branch", "branchA"))},${q(c.mode)},1,1) ON CONFLICT DO NOTHING;`,
+  );
+}
+const sourceId = id("source", "synthetic");
+sql.push(
+  `INSERT INTO data_sources (id,source_type,reference,retrieved_at,license_status,public_attribution,is_demo) VALUES (${q(sourceId)},'synthetic_demo','synthetic local fixture',${now},'internal_only','Synthetic demo data — not a real source',1) ON CONFLICT DO NOTHING;`,
+);
+for (const b of f.brands)
+  sql.push(
+    `INSERT INTO vehicle_brands (id,slug,name,publish_status,is_demo) VALUES (${q(id("brand", b.key))},${q(b.key)},${q(b.name)},'published',1) ON CONFLICT DO NOTHING;`,
+  );
+for (const m of f.models) {
+  const mid = id("model", m.key);
+  sql.push(
+    `INSERT INTO vehicle_models (id,category_id,brand_id,name,slug,market,lifecycle_status,summary,publish_status,is_demo,updated_at) VALUES (${q(mid)},${q(m.category)},${q(id("brand", m.brand))},${q(m.name)},${q(m.key)},'IN',${q(m.lifecycle)},'Synthetic demo model for local testing. Not a real vehicle.',${q(m.draft ? "draft" : "published")},1,${now}) ON CONFLICT DO NOTHING;`,
+  );
+  for (const a of m.aliases)
+    sql.push(
+      `INSERT INTO search_aliases (id,entity_type,entity_id,alias_normalized) VALUES (${q(id("salias", `${m.key}:${a}`))},'model',${q(mid)},${q(a)}) ON CONFLICT DO NOTHING;`,
+    );
+}
+for (const v of f.variants) {
+  sql.push(
+    `INSERT INTO vehicle_variants (id,model_id,name,slug,year_from,year_to,publish_status,is_demo,updated_at) VALUES (${q(id("variant", `${v.model}/${v.key}`))},${q(id("model", v.model))},${q(v.name)},${q(v.key)},${v.yearFrom ?? "NULL"},${v.yearTo ?? "NULL"},'published',1,${now}) ON CONFLICT DO NOTHING;`,
+  );
+}
+for (const sp of f.specs) {
+  const verified = sp.verified;
+  sql.push(
+    `INSERT INTO battery_specs (id,variant_id,pack_role,revision,voltage_mv,capacity_mah,energy_wh,chemistry,source_id,verification_status,owner_user_id,verified_by,verified_at,review_due_at,is_demo) VALUES (${q(id("spec", sp.variant))},${q(id("variant", sp.variant))},${q(sp.role)},'',${sp.voltageMv ?? "NULL"},${sp.capacityMah ?? "NULL"},${sp.energyWh ?? "NULL"},${q(sp.chemistry)},${verified ? q(sourceId) : "NULL"},${q(verified ? "verified" : "unverified")},${verified ? q(adminId) : "NULL"},${verified ? q(adminId) : "NULL"},${verified ? now : "NULL"},${verified ? now + 180 * 86400000 : "NULL"},1) ON CONFLICT DO NOTHING;`,
+  );
+}
+for (const p of f.products) {
+  sql.push(
+    `INSERT INTO products (id,slug,name,sku,primary_category_id,manufacturer,oem_part_number,condition,risk_class,sale_mode,price_paise,currency,summary,voltage_mv,capacity_mah,publish_status,is_demo,updated_at) VALUES (${q(id("product", p.key))},${q(p.slug)},${q(p.name)},${q(p.sku)},${q(p.category)},'Demo Motors (synthetic)',${q(p.oem)},${q(p.condition)},${q(p.risk)},${q(p.sale)},${p.price ?? "NULL"},'INR','Synthetic demo product for local testing. Not for sale.',${p.voltageMv ?? "NULL"},${p.capacityMah ?? "NULL"},${q(p.draft ? "draft" : "published")},1,${now}) ON CONFLICT DO NOTHING;`,
+  );
+}
+for (const ft of f.fitments) {
+  const verified = ft.status === "verified";
+  sql.push(
+    `INSERT INTO product_compatibility (id,product_id,variant_id,pack_role,fitment_status,decision,source_id,evidence_notes,restrictions,verified_by,verified_at,review_due_at,is_demo) VALUES (${q(id("fit", `${ft.product}:${ft.variant}`))},${q(id("product", ft.product))},${q(id("variant", ft.variant))},'traction',${q(ft.status)},'current',${verified ? q(sourceId) : "NULL"},'PRIVATE synthetic reviewer note',${q(ft.restrictions)},${verified ? q(adminId) : "NULL"},${verified ? now : "NULL"},${ft.reviewDueDays === null ? "NULL" : now + ft.reviewDueDays * 86400000},1) ON CONFLICT DO NOTHING;`,
+  );
+}
+sql.push(readFileSync(new URL("../seeds/catalogue-search.sql", import.meta.url), "utf8"));
+
 mkdirSync(new URL("../seeds/.generated/", import.meta.url), { recursive: true });
 const file = new URL("../seeds/.generated/local-seed.sql", import.meta.url);
 writeFileSync(file, sql.join("\n") + "\n");

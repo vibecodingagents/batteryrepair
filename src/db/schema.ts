@@ -860,3 +860,389 @@ export const monetizationPolicyHistory = sqliteTable(
     index("monetization_history_occurred_idx").on(t.occurredAt),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// PUBLIC-CATALOGUE (docs 02, 05, 06, 07). National catalogue is independent
+// of service geography. NULL = unknown. Publication requires publish_status
+// 'published'; demo rows (is_demo = 1) are never visible in production.
+// ---------------------------------------------------------------------------
+const PUBLISH = ["draft", "review", "published", "archived"] as const;
+const publishCheck = (name: string, col: unknown) =>
+  check(name, sql`${col} in ('draft','review','published','archived')`);
+const slugCheck = (name: string, col: unknown) =>
+  check(name, sql`${col} glob '[a-z0-9]*' and ${col} not glob '*[^a-z0-9-]*'`);
+const boolCheck = (name: string, col: unknown) => check(name, sql`${col} in (0,1)`);
+
+export const locationAliases = sqliteTable(
+  "location_aliases",
+  {
+    id: text("id").primaryKey(),
+    entityType: text("entity_type", { enum: ["state", "city"] }).notNull(),
+    /** Parent scope: '' for states, state id for cities. */
+    parentScope: text("parent_scope").notNull().default(""),
+    aliasSlug: text("alias_slug").notNull(),
+    entityId: text("entity_id").notNull(),
+    active: integer("active").notNull().default(1),
+  },
+  (t) => [
+    uniqueIndex("location_aliases_scope_uq").on(t.entityType, t.parentScope, t.aliasSlug),
+    check("location_aliases_type_ck", sql`${t.entityType} in ('state','city')`),
+    slugCheck("location_aliases_slug_ck", t.aliasSlug),
+    boolCheck("location_aliases_active_ck", t.active),
+  ],
+);
+
+export const vehicleCategories = sqliteTable(
+  "vehicle_categories",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    /** Slug used in /battery-repair/[service] for this category, e.g. electric-scooter. */
+    serviceSlug: text("service_slug").notNull().unique(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    publishStatus: text("publish_status", { enum: PUBLISH }).notNull().default("draft"),
+    isDemo: integer("is_demo").notNull().default(0),
+  },
+  (t) => [
+    slugCheck("vehicle_categories_slug_ck", t.slug),
+    publishCheck("vehicle_categories_publish_ck", t.publishStatus),
+    boolCheck("vehicle_categories_demo_ck", t.isDemo),
+  ],
+);
+
+export const vehicleBrands = sqliteTable(
+  "vehicle_brands",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    publishStatus: text("publish_status", { enum: PUBLISH }).notNull().default("draft"),
+    isDemo: integer("is_demo").notNull().default(0),
+  },
+  (t) => [
+    slugCheck("vehicle_brands_slug_ck", t.slug),
+    publishCheck("vehicle_brands_publish_ck", t.publishStatus),
+    boolCheck("vehicle_brands_demo_ck", t.isDemo),
+  ],
+);
+
+export const vehicleModels = sqliteTable(
+  "vehicle_models",
+  {
+    id: text("id").primaryKey(),
+    categoryId: text("category_id")
+      .notNull()
+      .references(() => vehicleCategories.id),
+    brandId: text("brand_id")
+      .notNull()
+      .references(() => vehicleBrands.id),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    market: text("market").notNull().default("IN"),
+    lifecycleStatus: text("lifecycle_status", { enum: ["current", "discontinued", "unknown"] })
+      .notNull()
+      .default("unknown"),
+    summary: text("summary"),
+    publishStatus: text("publish_status", { enum: PUBLISH }).notNull().default("draft"),
+    isDemo: integer("is_demo").notNull().default(0),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("vehicle_models_scope_uq").on(t.categoryId, t.brandId, t.slug),
+    index("vehicle_models_brand_idx").on(t.brandId, t.publishStatus),
+    slugCheck("vehicle_models_slug_ck", t.slug),
+    publishCheck("vehicle_models_publish_ck", t.publishStatus),
+    check(
+      "vehicle_models_lifecycle_ck",
+      sql`${t.lifecycleStatus} in ('current','discontinued','unknown')`,
+    ),
+    boolCheck("vehicle_models_demo_ck", t.isDemo),
+  ],
+);
+
+export const vehicleVariants = sqliteTable(
+  "vehicle_variants",
+  {
+    id: text("id").primaryKey(),
+    modelId: text("model_id")
+      .notNull()
+      .references(() => vehicleModels.id),
+    name: text("name").notNull(),
+    slug: text("slug").notNull(),
+    yearFrom: integer("year_from"),
+    yearTo: integer("year_to"),
+    generation: text("generation"),
+    oemVariantCode: text("oem_variant_code"),
+    publishStatus: text("publish_status", { enum: PUBLISH }).notNull().default("draft"),
+    isDemo: integer("is_demo").notNull().default(0),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("vehicle_variants_scope_uq").on(t.modelId, t.slug),
+    slugCheck("vehicle_variants_slug_ck", t.slug),
+    publishCheck("vehicle_variants_publish_ck", t.publishStatus),
+    check(
+      "vehicle_variants_years_ck",
+      sql`(${t.yearFrom} is null or ${t.yearFrom} between 1990 and 2100) and (${t.yearTo} is null or ${t.yearTo} between 1990 and 2100) and (${t.yearFrom} is null or ${t.yearTo} is null or ${t.yearFrom} <= ${t.yearTo})`,
+    ),
+    boolCheck("vehicle_variants_demo_ck", t.isDemo),
+  ],
+);
+
+export const dataSources = sqliteTable(
+  "data_sources",
+  {
+    id: text("id").primaryKey(),
+    sourceType: text("source_type", {
+      enum: [
+        "oem_manual",
+        "oem_catalogue",
+        "authorised_parts",
+        "supplier_record",
+        "technician_evidence",
+        "synthetic_demo",
+      ],
+    }).notNull(),
+    reference: text("reference").notNull(),
+    retrievedAt: integer("retrieved_at").notNull(),
+    licenseStatus: text("license_status", {
+      enum: ["permitted", "attribution_only", "internal_only", "unknown"],
+    }).notNull(),
+    /** Public attribution text only; private notes are not stored here. */
+    publicAttribution: text("public_attribution"),
+    isDemo: integer("is_demo").notNull().default(0),
+  },
+  (t) => [boolCheck("data_sources_demo_ck", t.isDemo)],
+);
+
+export const batterySpecs = sqliteTable(
+  "battery_specs",
+  {
+    id: text("id").primaryKey(),
+    variantId: text("variant_id")
+      .notNull()
+      .references(() => vehicleVariants.id),
+    packRole: text("pack_role", { enum: ["traction", "auxiliary"] }).notNull(),
+    revision: text("revision").notNull().default(""),
+    oemPackNumber: text("oem_pack_number"),
+    /** Scaled integers: millivolts, milliamp-hours, watt-hours. NULL = unknown. */
+    voltageMv: integer("voltage_mv"),
+    capacityMah: integer("capacity_mah"),
+    energyWh: integer("energy_wh"),
+    chemistry: text("chemistry"),
+    connectorProtocol: text("connector_protocol"),
+    sourceId: text("source_id").references(() => dataSources.id),
+    verificationStatus: text("verification_status", {
+      enum: ["unverified", "verified", "withdrawn"],
+    })
+      .notNull()
+      .default("unverified"),
+    ownerUserId: text("owner_user_id").references(() => user.id),
+    verifiedBy: text("verified_by").references(() => user.id),
+    verifiedAt: integer("verified_at"),
+    reviewDueAt: integer("review_due_at"),
+    isDemo: integer("is_demo").notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex("battery_specs_scope_uq").on(t.variantId, t.packRole, t.revision),
+    check("battery_specs_role_ck", sql`${t.packRole} in ('traction','auxiliary')`),
+    check(
+      "battery_specs_status_ck",
+      sql`${t.verificationStatus} in ('unverified','verified','withdrawn')`,
+    ),
+    check(
+      "battery_specs_values_ck",
+      sql`coalesce(${t.voltageMv},1) > 0 and coalesce(${t.capacityMah},1) > 0 and coalesce(${t.energyWh},1) > 0`,
+    ),
+    check(
+      "battery_specs_verified_ck",
+      sql`${t.verificationStatus} <> 'verified' or (${t.sourceId} is not null and ${t.verifiedBy} is not null and ${t.verifiedAt} is not null and ${t.reviewDueAt} is not null and ${t.ownerUserId} is not null)`,
+    ),
+    boolCheck("battery_specs_demo_ck", t.isDemo),
+  ],
+);
+
+export const services = sqliteTable(
+  "services",
+  {
+    id: text("id").primaryKey(),
+    /** Hub slug: /battery-repair/[slug]. */
+    slug: text("slug").notNull().unique(),
+    /** Explicit local slug: /[state]/[city]/[localSlug]; never string-concatenated. */
+    localSlug: text("local_slug").notNull().unique(),
+    name: text("name").notNull(),
+    summary: text("summary").notNull(),
+    vehicleCategoryId: text("vehicle_category_id").references(() => vehicleCategories.id),
+    hazardClass: text("hazard_class", { enum: ["standard", "high_voltage"] }).notNull(),
+    publishStatus: text("publish_status", { enum: PUBLISH }).notNull().default("draft"),
+    isDemo: integer("is_demo").notNull().default(0),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    slugCheck("services_slug_ck", t.slug),
+    slugCheck("services_local_slug_ck", t.localSlug),
+    publishCheck("services_publish_ck", t.publishStatus),
+    check("services_hazard_ck", sql`${t.hazardClass} in ('standard','high_voltage')`),
+    boolCheck("services_demo_ck", t.isDemo),
+  ],
+);
+
+export const serviceCoverage = sqliteTable(
+  "service_coverage",
+  {
+    id: text("id").primaryKey(),
+    serviceId: text("service_id")
+      .notNull()
+      .references(() => services.id),
+    cityId: text("city_id")
+      .notNull()
+      .references(() => cities.id),
+    areaId: text("area_id").references(() => serviceAreas.id),
+    areaScope: text("area_scope").notNull().default(""),
+    branchId: text("branch_id").references(() => branches.id),
+    mode: text("mode", { enum: ["workshop", "pickup"] }).notNull(),
+    active: integer("active").notNull().default(0),
+    isDemo: integer("is_demo").notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex("service_coverage_scope_uq").on(t.serviceId, t.cityId, t.areaScope, t.mode),
+    index("service_coverage_city_idx").on(t.cityId, t.active),
+    check("service_coverage_mode_ck", sql`${t.mode} in ('workshop','pickup')`),
+    check(
+      "service_coverage_area_ck",
+      sql`(${t.areaId} is null and ${t.areaScope} = '') or (${t.areaId} is not null and ${t.areaScope} = ${t.areaId})`,
+    ),
+    boolCheck("service_coverage_active_ck", t.active),
+    boolCheck("service_coverage_demo_ck", t.isDemo),
+  ],
+);
+
+export const productCategories = sqliteTable(
+  "product_categories",
+  {
+    id: text("id").primaryKey(),
+    parentId: text("parent_id"),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    section: text("section", { enum: ["batteries", "spare-parts"] }).notNull(),
+    publishStatus: text("publish_status", { enum: PUBLISH }).notNull().default("draft"),
+    isDemo: integer("is_demo").notNull().default(0),
+  },
+  (t) => [
+    slugCheck("product_categories_slug_ck", t.slug),
+    check("product_categories_section_ck", sql`${t.section} in ('batteries','spare-parts')`),
+    publishCheck("product_categories_publish_ck", t.publishStatus),
+    boolCheck("product_categories_demo_ck", t.isDemo),
+  ],
+);
+
+export const products = sqliteTable(
+  "products",
+  {
+    id: text("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    sku: text("sku").notNull().unique(),
+    primaryCategoryId: text("primary_category_id")
+      .notNull()
+      .references(() => productCategories.id),
+    manufacturer: text("manufacturer"),
+    oemPartNumber: text("oem_part_number"),
+    condition: text("condition", { enum: ["new", "refurbished"] }).notNull(),
+    riskClass: text("risk_class", { enum: ["low", "medium", "high_voltage"] }).notNull(),
+    saleMode: text("sale_mode", { enum: ["checkout", "quote", "installation_only"] }).notNull(),
+    pricePaise: integer("price_paise"),
+    currency: text("currency").notNull().default("INR"),
+    summary: text("summary"),
+    voltageMv: integer("voltage_mv"),
+    capacityMah: integer("capacity_mah"),
+    energyWh: integer("energy_wh"),
+    chemistry: text("chemistry"),
+    connector: text("connector"),
+    publishStatus: text("publish_status", { enum: PUBLISH }).notNull().default("draft"),
+    isDemo: integer("is_demo").notNull().default(0),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    index("products_category_idx").on(t.primaryCategoryId, t.publishStatus),
+    index("products_oem_idx").on(t.oemPartNumber),
+    slugCheck("products_slug_ck", t.slug),
+    check("products_condition_ck", sql`${t.condition} in ('new','refurbished')`),
+    check("products_risk_ck", sql`${t.riskClass} in ('low','medium','high_voltage')`),
+    check("products_sale_mode_ck", sql`${t.saleMode} in ('checkout','quote','installation_only')`),
+    // High-voltage packs are never plain checkout (doc 14).
+    check(
+      "products_hv_sale_ck",
+      sql`${t.riskClass} <> 'high_voltage' or ${t.saleMode} <> 'checkout'`,
+    ),
+    check(
+      "products_price_ck",
+      sql`${t.pricePaise} is null or (${t.pricePaise} > 0 and ${t.pricePaise} <= 9007199254740991)`,
+    ),
+    check("products_currency_ck", sql`${t.currency} = 'INR'`),
+    publishCheck("products_publish_ck", t.publishStatus),
+    boolCheck("products_demo_ck", t.isDemo),
+  ],
+);
+
+export const productCompatibility = sqliteTable(
+  "product_compatibility",
+  {
+    id: text("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id),
+    variantId: text("variant_id")
+      .notNull()
+      .references(() => vehicleVariants.id),
+    packRole: text("pack_role", { enum: ["traction", "auxiliary"] }).notNull(),
+    fitmentStatus: text("fitment_status", { enum: ["unknown", "pending", "verified", "rejected"] })
+      .notNull()
+      .default("pending"),
+    decision: text("decision", { enum: ["current", "withdrawn", "superseded"] })
+      .notNull()
+      .default("current"),
+    sourceId: text("source_id").references(() => dataSources.id),
+    /** PRIVATE reviewer notes; never projected publicly. */
+    evidenceNotes: text("evidence_notes"),
+    /** Customer-facing restrictions (public). */
+    restrictions: text("restrictions"),
+    verifiedBy: text("verified_by").references(() => user.id),
+    verifiedAt: integer("verified_at"),
+    reviewDueAt: integer("review_due_at"),
+    isDemo: integer("is_demo").notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex("product_compatibility_scope_uq").on(t.productId, t.variantId, t.packRole),
+    index("product_compatibility_variant_idx").on(t.variantId, t.fitmentStatus),
+    check(
+      "product_compatibility_status_ck",
+      sql`${t.fitmentStatus} in ('unknown','pending','verified','rejected')`,
+    ),
+    check(
+      "product_compatibility_decision_ck",
+      sql`${t.decision} in ('current','withdrawn','superseded')`,
+    ),
+    check(
+      "product_compatibility_verified_ck",
+      sql`${t.fitmentStatus} <> 'verified' or (${t.sourceId} is not null and ${t.verifiedBy} is not null and ${t.verifiedAt} is not null and ${t.reviewDueAt} is not null)`,
+    ),
+    boolCheck("product_compatibility_demo_ck", t.isDemo),
+  ],
+);
+
+export const searchAliases = sqliteTable(
+  "search_aliases",
+  {
+    id: text("id").primaryKey(),
+    entityType: text("entity_type", { enum: ["model", "product", "service", "city"] }).notNull(),
+    entityId: text("entity_id").notNull(),
+    aliasNormalized: text("alias_normalized").notNull(),
+  },
+  (t) => [
+    uniqueIndex("search_aliases_uq").on(t.entityType, t.entityId, t.aliasNormalized),
+    index("search_aliases_alias_idx").on(t.aliasNormalized),
+    check("search_aliases_type_ck", sql`${t.entityType} in ('model','product','service','city')`),
+  ],
+);

@@ -84,3 +84,269 @@ export const branches = [
   { key: "branchA", city: "blr", name: "Demo Branch A (synthetic)" },
   { key: "branchB", city: "blr", name: "Demo Branch B (synthetic)" },
 ];
+
+// ---------------------------------------------------------------------------
+// PUBLIC-CATALOGUE demo data. Fictional brands/models/products only; values
+// are SYNTHETIC and must never be shown as real specifications. Demo rows are
+// hidden in production by the repositories (is_demo = 1).
+// ---------------------------------------------------------------------------
+export const publishedDemo = {
+  states: ["ka"],
+  cities: ["blr"],
+  areas: ["whitefield", "koramangala"],
+};
+
+export const cityAliases = [{ city: "blr", state: "ka", alias: "bengaluru" }];
+
+const categoryService = [
+  [
+    "electric-car",
+    "Electric car battery repair",
+    "electric-car-battery-repair",
+    "vc-electric-cars",
+    "high_voltage",
+  ],
+  [
+    "electric-scooter",
+    "Electric scooter battery repair",
+    "electric-scooter-battery-repair",
+    "vc-electric-scooters",
+    "high_voltage",
+  ],
+  [
+    "electric-bike",
+    "Electric bike battery repair",
+    "electric-bike-battery-repair",
+    "vc-electric-bikes",
+    "high_voltage",
+  ],
+  [
+    "e-rickshaw",
+    "E-rickshaw battery repair",
+    "e-rickshaw-battery-repair",
+    "vc-e-rickshaws",
+    "high_voltage",
+  ],
+  [
+    "electric-auto",
+    "Electric auto battery repair",
+    "electric-auto-battery-repair",
+    "vc-electric-autos",
+    "high_voltage",
+  ],
+  [
+    "electric-cycle",
+    "Electric cycle battery repair",
+    "electric-cycle-battery-repair",
+    "vc-electric-cycles",
+    "standard",
+  ],
+  [
+    "electric-commercial-vehicle",
+    "Commercial EV battery repair",
+    "commercial-ev-battery-repair",
+    "vc-commercial-evs",
+    "high_voltage",
+  ],
+];
+export const services = [
+  ...categoryService.map(([slug, name, localSlug, categoryId, hazard]) => ({
+    slug,
+    name,
+    localSlug,
+    categoryId,
+    hazard,
+    summary: `DEMO CONTENT: professional assessment and repair of ${name.replace(" battery repair", "").toLowerCase()} battery packs by trained technicians. Not a real offer.`,
+  })),
+  {
+    slug: "battery-diagnostics",
+    name: "Battery diagnostics",
+    localSlug: "battery-diagnostics",
+    categoryId: null,
+    hazard: "high_voltage",
+    summary: "DEMO CONTENT: professional battery health assessment. Not a real offer.",
+  },
+  {
+    slug: "battery-replacement",
+    name: "Battery replacement",
+    localSlug: "battery-replacement",
+    categoryId: null,
+    hazard: "high_voltage",
+    summary: "DEMO CONTENT: replacement only after verified fitment. Not a real offer.",
+  },
+  {
+    slug: "battery-refurbishment",
+    name: "Battery refurbishment",
+    localSlug: "battery-refurbishment",
+    categoryId: null,
+    hazard: "high_voltage",
+    summary: "DEMO CONTENT: refurbishment where assessment allows. Not a real offer.",
+  },
+];
+export const coverage = [
+  { service: "electric-scooter", city: "blr", area: null, mode: "workshop" },
+  { service: "battery-diagnostics", city: "blr", area: null, mode: "workshop" },
+  { service: "electric-scooter", city: "blr", area: "whitefield", mode: "pickup" },
+];
+
+export const brands = [
+  { key: "demo-motors", name: "Demo Motors (synthetic)" },
+  { key: "example-ev", name: "Example EV Co (synthetic)" },
+];
+export const models = [
+  {
+    key: "sample-s1",
+    brand: "demo-motors",
+    category: "vc-electric-scooters",
+    name: "Sample S1",
+    lifecycle: "current",
+    aliases: ["s1", "sample s one"],
+  },
+  {
+    key: "sample-c5",
+    brand: "demo-motors",
+    category: "vc-electric-cars",
+    name: "Sample C5",
+    lifecycle: "unknown",
+    aliases: ["c5"],
+  },
+  {
+    key: "trial-t3",
+    brand: "example-ev",
+    category: "vc-e-rickshaws",
+    name: "Trial T3",
+    lifecycle: "discontinued",
+    aliases: ["t3"],
+  },
+  {
+    key: "draft-d9",
+    brand: "example-ev",
+    category: "vc-electric-scooters",
+    name: "Draft D9",
+    lifecycle: "unknown",
+    aliases: [],
+    draft: true,
+  },
+];
+export const variants = [
+  { key: "standard", model: "sample-s1", name: "Standard", yearFrom: 2023, yearTo: 2025 },
+  { key: "long-range", model: "sample-s1", name: "Long Range", yearFrom: 2024, yearTo: null },
+  { key: "base", model: "sample-c5", name: "Base", yearFrom: null, yearTo: null },
+  { key: "cargo", model: "trial-t3", name: "Cargo", yearFrom: 2019, yearTo: 2021 },
+];
+export const specs = [
+  {
+    variant: "sample-s1/standard",
+    role: "traction",
+    voltageMv: 51200,
+    capacityMah: 30000,
+    energyWh: 1536,
+    chemistry: "LFP (synthetic)",
+    verified: true,
+  },
+  {
+    variant: "sample-s1/long-range",
+    role: "traction",
+    voltageMv: null,
+    capacityMah: null,
+    energyWh: null,
+    chemistry: null,
+    verified: false,
+  },
+];
+export const products = [
+  {
+    key: "pack48",
+    sku: "DEMO-PACK-48",
+    slug: "demo-48v-scooter-pack",
+    name: "Demo 48V scooter traction pack (synthetic)",
+    category: "pc-electric-scooter-batteries",
+    risk: "high_voltage",
+    sale: "installation_only",
+    price: null,
+    condition: "new",
+    voltageMv: 51200,
+    capacityMah: 30000,
+    oem: "DM-S1-PK-0001",
+  },
+  {
+    key: "charger",
+    sku: "DEMO-CHG-1",
+    slug: "demo-scooter-charger",
+    name: "Demo scooter charger (synthetic)",
+    category: "pc-battery-chargers",
+    risk: "low",
+    sale: "checkout",
+    price: 249900,
+    condition: "new",
+    voltageMv: null,
+    capacityMah: null,
+    oem: null,
+  },
+  {
+    key: "bms",
+    sku: "DEMO-BMS-1",
+    slug: "demo-bms-board",
+    name: "Demo BMS board (synthetic)",
+    category: "pc-battery-management-systems",
+    risk: "medium",
+    sale: "quote",
+    price: null,
+    condition: "new",
+    voltageMv: null,
+    capacityMah: null,
+    oem: "DM-BMS-77",
+  },
+  {
+    key: "hidden",
+    sku: "DEMO-DRAFT-1",
+    slug: "demo-draft-product",
+    name: "Demo draft product (synthetic)",
+    category: "pc-battery-cells",
+    risk: "low",
+    sale: "quote",
+    price: null,
+    condition: "new",
+    voltageMv: null,
+    capacityMah: null,
+    oem: null,
+    draft: true,
+  },
+];
+export const fitments = [
+  {
+    product: "pack48",
+    variant: "sample-s1/standard",
+    status: "verified",
+    reviewDueDays: 180,
+    restrictions: "Professional installation only.",
+  },
+  {
+    product: "pack48",
+    variant: "sample-s1/long-range",
+    status: "rejected",
+    reviewDueDays: null,
+    restrictions: null,
+  },
+  {
+    product: "charger",
+    variant: "sample-s1/standard",
+    status: "pending",
+    reviewDueDays: null,
+    restrictions: null,
+  },
+  {
+    product: "charger",
+    variant: "sample-s1/long-range",
+    status: "verified",
+    reviewDueDays: -1,
+    restrictions: null,
+  },
+  {
+    product: "bms",
+    variant: "sample-c5/base",
+    status: "unknown",
+    reviewDueDays: null,
+    restrictions: null,
+  },
+];
