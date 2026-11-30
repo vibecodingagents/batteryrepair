@@ -75,6 +75,8 @@ export const ROUTE_REGISTRY: Record<string, RouteTracking> = {
   "/shipping-policy": { kind: "tracked", pageGroup: "legal" },
   "/return-policy": { kind: "tracked", pageGroup: "legal" },
   "/sitemap.xml": { kind: "excluded", reason: "machine" },
+  "/find-my-battery": { kind: "tracked", pageGroup: "finder" },
+  "/api/v1/catalogue/finder": { kind: "excluded", reason: "api" },
   "/robots.txt": { kind: "excluded", reason: "machine" },
 };
 

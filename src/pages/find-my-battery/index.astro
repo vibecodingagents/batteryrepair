@@ -1,0 +1,35 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../layouts/Public.astro";
+import Breadcrumbs from "../../components/astro/Breadcrumbs.astro";
+import BatteryFinder from "../../components/react/BatteryFinder";
+import { listCategories } from "../../domains/catalogue/vehicles";
+import { demoOf } from "../../lib/http/page";
+const categories = await listCategories(env.DB, demoOf(Astro));
+---
+
+<Public
+  title="Find my battery"
+  description="Find battery and repair options for your exact EV variant."
+>
+  <Breadcrumbs items={[{ name: "Find my battery", href: "/find-my-battery" }]} />
+  <h1 class="text-3xl font-bold">Find my battery</h1>
+  <p class="mt-2 max-w-3xl">
+    Choose your vehicle step by step. If you're not sure of any detail, choose "Not sure" and we'll
+    verify it — we never guess fitment.
+  </p>
+  <div class="mt-6 max-w-3xl">
+    <BatteryFinder client:load />
+    <noscript>
+      <ul class="list-disc pl-6">
+        {categories.map((c) => (
+          <li>
+            <a class="underline" href={`/vehicles/${c.slug}`}>
+              {c.name}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </noscript>
+  </div>
+</Public>

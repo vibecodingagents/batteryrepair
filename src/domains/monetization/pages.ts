@@ -51,6 +51,7 @@ export const ROUTE_PAGE_KINDS: Record<string, PageKind> = {
   "/shipping-policy": "legal_contact",
   "/return-policy": "legal_contact",
   "/sitemap.xml": "machine",
+  "/find-my-battery": "finder",
   "/robots.txt": "machine",
 };
 
