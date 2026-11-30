@@ -11,3 +11,7 @@ Global CRM search on normalized identifiers and approved fields; pagination and 
 
 ## Acceptance
 Phone/email duplicate and ownership collision handling; linking does not merge silently; company-role cross-tenant attacks fail; duplicate import idempotent; revoked contact not available to vendor; masked export and deletion workflow audited. Test that customer account history uses verified ID rather than guessed contact string. Privacy notice and retention schedule approved before launch.
+
+
+## V4.3 owned resources and retention
+Link customer vehicles/jobs to doc 57 physical assets and doc 58 cases through canonical ownership, including a protected guest contact before verified claim. Custody is not customer ownership; a supplier/vendor company relationship does not grant access to a customer's records. Doc 50 assisted authorization records a specific reviewed action and never grants a general account claim. Doc 60 maps actual retention/holds/deletion actions across these new relations, private evidence and restored backups. Keep financial/custody evidence only under the approved purpose/retention policy and disclose no additional fields to future adapters without doc 61 contract and access review.

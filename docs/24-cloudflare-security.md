@@ -22,3 +22,8 @@ References: https://developers.cloudflare.com/turnstile/get-started/server-side-
 
 ## V4 edge and application security
 Apply doc 29–31 rate/budget controls to every auth send path, including automatic library endpoints. Add scoped API and MCP limits, OAuth redirect/issuer/audience checks, webhook raw-body signatures and replay/SSRF tests; use doc 44 current role/consent checks and exact action approvals. No credential caching in KV. Privileged MFA enforced server-side for every login method. WAF is supplemental, not authorization. See doc 49.
+
+Doc 50: gate all customer auth routes and library callbacks server-side; fail closed on absent policy/readiness. Restrict settings mutation to recent-MFA security admins and block lockout. TOTP, recovery, email verification and authorization cannot be disabled to save costs. Guest sessions use narrow grants, rate limits, CSRF and no private record access by reference alone.
+
+## V4.2 optional public advertising
+Hard-deny ad initialization on private/transactional/service-intent routes. Fresh no-store eligibility, consent gate, bounded policy endpoint and fail closed. Narrow CSP only for approved eligible content, no global third-party tag, no arbitrary sponsor HTML or unsafe redirects. Admin activation requires explicit authorization and recent MFA; credentials in approved vault. Docs 51–56.

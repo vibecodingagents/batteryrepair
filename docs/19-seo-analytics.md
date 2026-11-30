@@ -18,3 +18,7 @@ Use `searchanalytics.query` for property-level daily totals separately from page
 
 ## Sync and tests
 Daily refresh with configurable recent-day backfill, authenticated scheduler, single-worker lease, idempotent cache keys. Use capped retries and freshness labels; do not bill-enable cloud APIs automatically. Unconfigured property displays setup required. Verify totals against Search Console UI using same dates, filters, property and aggregation; test anonymized/partial rows, quota failures, empty data, stale cache, permissions and export escaping. Do not mix provider Pacific date data with IST business-day metrics without a clear caveat.
+
+
+## V4.3 release scope
+The full integration and dashboard above are retained under REPORTS-ADVANCED. For initial PUBLIC-INQUIRY/BANGALORE-REPAIR, publish correct canonical pages/sitemap and configure verified Search Console access when authorized; use its console for initial review. Custom API sync, embedded query tables and inspection automation need not block core release. Show Planned/Not configured rather than zeros when absent. Actual API activation still requires all scope, quota, retention and reconciliation tests above. Expansion uses stable route/region identities, accurate changed dates and the current catalogue evidence policy.

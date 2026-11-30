@@ -39,6 +39,8 @@ HTTP 400 bad input, 401 unauthenticated, 403 unauthorized (404 for other-tenant 
 | POST `/me/referrals/{leadId}/withdraw` | consent ID/scope; immediate deny of future contact reads, audit |
 | POST `/me/privacy-requests` | requested action, verified identity; internal review |
 | GET `/me/invoices/{id}/download` | own invoice; authorized private R2 stream (exceptional short-lived signed URL only per doc 23) |
+| GET/POST `/me/cases`; GET `/me/cases/{id}` | verified ownership of case and every linked order/repair; customer-safe support projection, no eligibility or remedy approval on creation (doc 58) |
+| POST `/me/cases/{id}/messages` | own case, bounded message and approved private attachment links; no financial/state override |
 
 ## Commerce
 | Method/path | Request / rule |
@@ -46,10 +48,10 @@ HTTP 400 bad input, 401 unauthenticated, 403 unauthorized (404 for other-tenant 
 | GET `/cart` | current user or scoped guest token |
 | POST `/cart/items` | SKU/product ID, quantity, exact variant ID/fitment scope when required |
 | PATCH/DELETE `/cart/items/{id}` | ownership, valid quantity, revalidation |
-| POST `/checkout` | cart ID, address/PIN, reviewed price version; verify stock, fitment and risk; transactional reservation and order; idempotency |
-| POST `/payments/create` | authorized existing order/invoice; server amount only; provider sandbox until enabled |
+| POST `/checkout` | cart ID, required contact for guest, address/PIN, reviewed price version; authenticated or scoped guest session; verify stock, fitment and risk; transactional reservation and order; idempotency |
+| POST `/payments/create` | authorized own order/invoice or permitted scoped guest order; server amount only; provider sandbox until enabled |
 | POST `/webhooks/razorpay` | raw signed provider body, verify using official current SDK/documentation; replay-safe, reconcile amount/state |
-| POST `/me/orders/{id}/return-request` | reason, selected items; policy validation, no automatic refund |
+| POST `/me/orders/{id}/return-request` | reason, selected owned items; creates/links canonical doc 58 support case and return request; policy/quantity/risk validation, no automatic transport, restock or refund |
 
 ## Internal admin/staff
 | Method/path | Permission / behavior |
@@ -69,6 +71,8 @@ HTTP 400 bad input, 401 unauthenticated, 403 unauthorized (404 for other-tenant 
 | POST `/admin/bookings/{id}/quotes` | authorized role, validated items, expiry, version |
 | POST `/staff/jobs/{id}/qa` | supervisor signoff, tests/notes, version |
 | POST `/admin/payments/{id}/refund` | finance permission, amount, reason, idempotency, policy and captured limits |
+| POST `/admin/assisted-authorizations` | allowlisted action/resource, exact current snapshot, minimal reviewed ownership/acknowledgment evidence, staff recorder; pending one-use record under doc 50 §6.1, not an account/session |
+| POST `/admin/bookings/{bookingId}/quotes/{quoteId}/assisted-decision` | `{authorizationId, expectedVersion, decision}`; explicit assisted-action permission, branch and customer/guest ownership proof; atomically consume authorization and record customer decision, staff recorder and audit |
 
 ## Vendor-facing (strict tenant and assignment scope)
 | Method/path | Request / response |
@@ -99,3 +103,29 @@ Astro `src/pages/api/v1` endpoints use `APIRoute` handlers; Better Auth owns `/a
 
 ## V4 external API extensions
 Doc 41 defines explicit `/api/v1/partner/*` routes, separate from browser routes above. External bearer credential is scoped and subject to record/field authorization and consent; contact reveal remains POST in both contracts. Docs 42/44 define signed events and API/OAuth grants; doc 43 defines MCP tools calling the same services (no contact reveal tools at launch). Doc 29 extends `/api/auth/*` using installed Better Auth plugin handlers. Docs 33–39 extend scoped internal CRM APIs. OpenAPI only exposes implemented endpoints; test actual contract before enabling partner access.
+
+## V4.1 authentication settings and guest contracts
+See doc 50 for `GET /api/v1/auth/capabilities` (safe public effective capabilities), `GET/PATCH /api/v1/admin/settings/authentication` (security permission, recent MFA for writes, expected version, reason), provider readiness check and scoped guest session/claim flows. Guest resource grants allow only defined operations; protected `/me/*`, privileged and partner endpoints are never authorized by guest session. Direct Better Auth `/api/auth/*` routes and callbacks enforce identical server-side feature gating. No generic config API or public secret reads.
+
+## V4.2 internal API extension
+Implement doc 52 settings/readiness/activate/pause/history APIs and same-origin no-store public content policy endpoint. Reuse standard validation/error envelope, revision/idempotency, CSRF, RBAC and audit; no partner API access to control ads. Doc 54 extends authorized analytics report and refresh endpoints. Public policy exposes only reviewed placement metadata, never credentials, private records, earnings or sensitive parameters. Excluded route checks authoritative.
+
+## V4.3 physical operations and case contracts
+
+Docs 57–59 define the full proposed internal endpoint contracts; their domain services reuse the same authorization, guarded D1 batches, idempotency and evidence rules. Key route families under `/api/v1`:
+
+| Family | Required boundary |
+|---|---|
+| `/admin/assets`, `/admin/assets/{id}`, `/admin/assets/intakes` | Scoped identity/receipt, no public serial or QR lookup; doc 57 |
+| `/admin/assets/{id}/identity`, `/admin/assets/{id}/transfers`, `/admin/asset-transfers/{id}/{action}` | Typed identity correction or explicit approve/cancel/release/receive action, current versions, source/destination scope and active-movement guard; no arbitrary action string |
+| `/admin/assets/{id}/holds`, `/admin/asset-holds/{id}/release` | Asset-scoped restriction and designated reviewed release; expected asset/hold versions, audit and current hold predicates; no quantity duplication or implicit stock release |
+| `/staff/jobs/{id}/assets`, `/admin/assets/{id}/dispositions`, `/admin/asset-dispositions/{id}/{action}` | Assigned job/approved quote and fitment or specific owner/receiver/safety evidence; doc 57 enumerates supported actions |
+| `/admin/cases`, `/admin/cases/{id}`, `/admin/cases/{id}/{action}` | Scoped canonical case CRUD/allowed transition, assessment, remedy proposal, return authorization or reopen; no private-record access inferred from submitted references; doc 58 |
+| `/admin/case-remedies/{id}/approve`, `/admin/case-returns/{id}/{action}` | Correct separate assessment/remedy/receiving authority, item quantity and current terms/transport evidence; finance execution remains the existing refund service |
+| Receiving/cost/supplier-return routes in doc 59 | Existing inventory/finance scopes, actual receipt and verified cost, no direct balance edit or duplicate cost ledger |
+
+`{action}` in this index is shorthand only: expose the individually enumerated routes in docs 57–59, never a generic client-controlled method dispatcher. Include only implemented routes in generated contracts. No new partner or MCP method is authorized; no bulk vendor/customer export. Lists and detail/download endpoints return no-store minimal projections and reauthorize every private attachment. Case, asset and supplier records remain absent from public search, third-party analytics payloads and advertising.
+
+Assisted operations consume the doc 50 authorization for its exact resource, version, action and snapshot once; expired/revoked/mismatched evidence fails. They never call `/me/*` as an impersonated customer or create login access. Releasing an already approved asset/remedy later checks the immutable approval and current safety/ownership conditions; it does not reuse a consumed authorization as a general grant. A material change invalidates that approval and requires new evidence.
+
+Starting an approved rework remedy calls the canonical repair service to create one new booking/job pair with `parent_job_id` and `support_case_id`, under expected case/remedy versions and a stable action idempotency key. It does not reuse the original booking's unique job/lead relationship or rewrite original completion. All physical issue/handover/disposition services check applicable active asset/stock holds inside their guarded mutation; a case transition or correction endpoint cannot bypass them.

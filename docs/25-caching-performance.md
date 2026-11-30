@@ -26,3 +26,10 @@ React islands only on interactive finder, search, cart/forms and dashboards. Avo
 No private payload served from cache across two users; inactive location and revoked product removed; price/stock rechecked on write; stale browse never causes oversell; 404 not generic soft 200; public pages indexable without JS; assets do not invoke Worker unnecessarily when configured; measure actual CPU, queries, response size and latency. Record budget and test evidence before scaling.
 
 References: https://docs.astro.build/en/guides/on-demand-rendering/ ; https://developers.cloudflare.com/workers/runtime-apis/cache/ ; https://developers.cloudflare.com/kv/concepts/how-kv-works/
+
+## V4.2 monetization cache and performance
+Cache only inert ad placeholders/content, never consent decisions, private report data or active paid URLs that bypass current policy. Current effective state fetched no-store; if unavailable no monetization. Enforce pause on new loads; refresh/reload as supported for existing pages, no promise to recall prior network requests. Reserve responsive space, limit two ads initially and measure mobile CWV. Doc 53 placement rules.
+
+
+## V4.3 evidence, assets and capability caches
+Catalogue evidence holds/review deadlines (doc 06), asset/case/receiving authorization (57–59), assisted authorization (50) and current capability dependencies (61) are server authority, not public cache state. Recheck at read/mutation/fulfillment; a stale product page cannot authorize a sale or override a withdrawn source. Keep new operations screens/files private and no-store. Public taxonomy/region growth reuses bounded cache keys and publish/alias invalidation. Preserve approved domain policy versions on upgrade; new content/page kinds default to denied optional tracking/monetization until classified.

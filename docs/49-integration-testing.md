@@ -5,7 +5,7 @@ Local workerd + D1/R2 isolated fixtures, CI unit/integration tests, staging Work
 
 | Area | Required positive / negative tests |
 |---|---|
-| Authentication | Phone/email OTP, Google optional, linking, verified contact, expiry/replay/race, rate/budget, privileged MFA on every login path |
+| Authentication | Password + verification/reset links, Google readiness, doc 50 desired/effective flags, direct endpoint denial, guest ownership, locked privileged MFA; future OTP tests only before optional activation |
 | CRM | Lead dedup, scoring/routing, tasks, pipeline version conflicts, quotation evidence, scope and exports |
 | Vendor | A/B tenant isolation, redacted preview, accepted named consent, closure/suspension/revocation and external connector sync denial |
 | REST | OpenAPI contract, scope/audience, object/field authorization, validation, pagination, idempotency, version, rate limits |
@@ -26,6 +26,15 @@ Core app and auth test first; CRM and vendor portal tested before referral; API/
 - [ ] Tests on actual staging runtime, not only Node mocks; each enabled connector passes its own sandbox contract.
 - [ ] Consent and vendor agreement reviewed, provider permissions and cost limits confirmed.
 - [ ] Document unsupported capabilities, pending approvals and rollback/monitoring owners.
-- [ ] Explicit operator approval for production DNS, live OTP/notifications, referrals, payments, provider sync and MCP write tools separately.
+- [ ] Explicit operator approval for production DNS, live transactional email, referrals, payments, provider sync, MCP writes and each future OTP channel separately.
 
 This kit specifies implementation and acceptance; it does not provide tested live credentials, existing deployment or a working application.
+
+## V4.2 optional integration tests
+Extend mocks with AdSense read-only OAuth, partial/truncated reports, quota and revocation, exact currencies and stale state. No actual ad serving in CI or staging. Negative tests enforce no third-party requests on excluded pages, no ads without valid consent, global/channel off, sponsor/affiliate isolation and denied external/MCP activation. Core launch not blocked by optional provider tests requiring real credentials; each later channel separately gated under docs 51–56.
+
+
+## V4.3 profile and operations acceptance
+Use doc 13 unique gate IDs and selected release profiles; required tests for an enabled feature cannot be skipped, while a deferred adapter is explicitly Planned/Not tested. Extend shared-service contract tests to first-owner setup/recovery, phone-only assisted authorizations, asset/custody/hold races, support/return/remedy/refund separation, reviewed receiving/cost provenance and single physical stock-issue timing (docs 29, 50, 57–59). Prove cross-branch/customer/vendor/partner denial for all new fields and files.
+
+Recovery/alert/retention/upload decisions and actual drill evidence come from doc 60. Doc 61 requires a synthetic second city/branch/category, versioned API/event compatibility, additive/resumable migration and capability dependency/pause tests. Preserve old approved configuration across upgrades; initial defaults are not migration resets. Test subsequent releases with an already authorized monetization/reporting capability using fake providers, retaining its effective policy while still enforcing hard exclusions/consent and all unapproved defaults. No live effects are permitted just to obtain test evidence.

@@ -56,3 +56,10 @@ Verify installed SDK and provider settings when coding; this is a spec, not live
 
 ## V3 implementation note
 Default public Astro navigation is full-document; avoid SPA page-view assumptions. Private layouts never load GTM or optional replay, including after navigation. Optional Cloudflare Web Analytics may run only on approved public pages with appropriate consent; do not use account-wide automatic injection that would include portals. Use server-side REST reporting compatible with Workers runtime.
+
+## V4.2 ad loader separation
+Do not deploy AdSense through the global GTM container. Advertising consent independent from analytics consent; doc 51–53 fail-closed policy and hard exclusions apply. Track only approved public article and first-party CTA events with consent and sanitized payload. Never intercept Google ad clicks or send PII; provider reports are source for publisher metrics (doc 54).
+
+
+## V4.3 release coverage versus reporting expansion
+For every released public route, implement typed tracking/exclusion classification, consent/no-PII guards and duplicate-event tests even when Google is not yet configured. Required internal business/audit events always persist independently of optional analytics consent. Actual public GA4/GTM activation needs its configured approved environment; do not send merely to complete a checklist. The embedded Data API reports and scheduled sync above belong to REPORTS-ADVANCED in doc 13, so they can follow the compact first dashboard. This changes reporting sequence, not the complete-site tracking requirement. New public page kinds and event versions follow docs 16–17/61 review; unknown routes deny optional external tracking until classified.

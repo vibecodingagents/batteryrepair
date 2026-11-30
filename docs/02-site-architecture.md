@@ -47,7 +47,7 @@ Use lowercase, hyphenated segments, no trailing slash except root. All location 
 ├── battery-exchange
 ├── cart
 ├── checkout
-├── my-account/{vehicles,repairs,quotes,orders,invoices,warranties,privacy}
+├── my-account/{vehicles,repairs,quotes,orders,invoices,warranties,support,privacy}
 ├── admin/{catalogue,locations,inventory,orders,repairs,leads,vendors,users,content,reports,settings,audit}
 ├── staff/{jobs,inspections,parts,calendar}
 ├── vendor/{dashboard,leads,profile,settings,help}
@@ -112,10 +112,21 @@ Header: logo, Repair, Buy Batteries, Spare Parts, Vehicles, Locations, Book Repa
 Breadcrumbs mirror state/city and category/brand/model hierarchy. Products use one stable primary category breadcrumb; link to multiple category/model pages without duplicate product URLs. Every published page must have inbound links: repair hub -> local services, city -> active areas, model -> verified compatible products and supported services, product -> compatible models, blog -> useful related service. Avoid arbitrary cross-product combinations of city/model/part pages. Sitemap excludes draft, private and filtered URLs. See doc 12.
 
 ## Admin reporting routes (v3)
-Add `/admin/analytics` and all report routes listed in doc 16, plus `/admin/settings/analytics` integration settings. These routes are authenticated and noindex. All public route templates must be included in the analytics route registry with explicit safe tracking or exclusion. Private roots must not load third-party tracking scripts.
+Reserve `/admin/analytics` and all report routes listed in doc 16, plus `/admin/settings/analytics` integration settings. Implement the selected profile’s action dashboard first; advanced reports remain planned until their own gate, with no fabricated data. These routes are authenticated and noindex. All public route templates must be included in the analytics route registry with explicit safe tracking or exclusion. Private roots must not load third-party tracking scripts.
 
 ## V3 implementation note
 V3: use on-demand rendering for catalogue and location routes initially. Stable, verified content may be prerendered from a public-only build snapshot. Sitemap lists only published, canonical records. Do not make private routes static. See doc 25.
 
 ## V4 route extension
-Reserve `developers`, `login`, `register`, `verify`, `forgot-password`, `reset-password` and other auth routes from state slug namespace. Add `/my-account/security`, `/admin/crm/{leads,contacts,companies,pipeline,quotations,tasks,calendar,communications,campaigns,reports,settings}`, `/admin/integrations/[provider]`, `/vendor/settings/integrations`, `/admin/settings/{api-clients,webhooks,mcp}`; existing admin lead/customer pages may share components or redirect to canonical CRM records. Public developer docs linked from footer; developer app/credential management authenticated and noindex. All auth, private portal, token/callback and integration management screens excluded from third-party analytics. MCP host is separately authenticated, not a public content page. See 29, 33, 41, 43, 46, 48.
+Reserve `developers`, `login`, `register`, `verify`, `forgot-password`, `reset-password` and other auth routes from state slug namespace. Add `/my-account/security`, `/admin/crm/{leads,contacts,companies,pipeline,quotations,tasks,calendar,communications,campaigns,reports,settings}`, `/admin/integrations/[provider]`, `/vendor/settings/integrations`, `/admin/settings/{authentication,api-clients,webhooks,mcp}`; existing admin lead/customer pages may share components or redirect to canonical CRM records. Public developer docs linked from footer; developer app/credential management authenticated and noindex. All auth, private portal, token/callback and integration management screens excluded from third-party analytics. MCP host is separately authenticated, not a public content page. See 29, 33, 41, 43, 46, 48.
+
+V4.1: `/admin/settings/authentication` is a noindex, MFA-protected security-admin route. Public `/login` and `/register` show only effective customer methods; booking and eligible checkout offer guest mode without compulsory login. See doc 50.
+
+## V4.2 monetization routes
+Add private `/admin/settings/monetization`, `/admin/analytics/monetization`, `/admin/monetization/sponsors`, `/admin/monetization/affiliates` and authorized internal APIs (doc 52). Public `/ads.txt` only after verified publisher authorization. Ads only on reviewed public editorial content identified by trusted content kind/revision; not inherited by location, catalogue or other routes. Doc 53 is the allowlist and hard-deny contract. Do not index private screens or preview/sponsor admin pages.
+
+
+## V4.3 operations and expansion routes
+Add authenticated `/admin/repairs/assets` and `/admin/repairs/assets/[id]`, `/admin/crm/cases`, `/my-account/support`, `/admin/suppliers`, `/admin/purchasing/receipts`, `/admin/purchasing/supplier-returns` and `/admin/system-health`. Their source records and permissions are in docs 57–60. Canonical case/asset detail routes may use stable IDs; no customer data, serial or authorization token in public paths. All are private/noindex, no third-party analytics or advertising; every data/file endpoint rechecks scope. QR labels route to an authenticated asset entry and do not grant access. The capability/readiness view in doc 61 can live under existing admin Settings, with changes delegated to the authoritative domain settings.
+
+New state/city/branch/catalogue entries use existing route templates and validated records. Future language/mobile routes require the doc 61 compatibility/routing review. Reserve new static top-level segments before publishing a taxonomy slug; retain legitimate existing canonical URLs and tested aliases. Do not publish planned future areas or unsupported products merely to demonstrate expansion.

@@ -1,8 +1,18 @@
 # Build status
 
-- **Current phase:** Phase 0 — Foundation: local implementation done and its local gate met. The Cloudflare foundation gate (staging) and Gate 0A (OTP/auth spike) are still open (see Blockers).
-- **Last updated:** 2026-11-27
-- **Next step:** Gate 0A (customer SMS/email OTP with mock adapters, atomic auth rate buckets, account linking, MFA-bypass tests for every login path), then Phase 1 (public website + catalogue foundation).
+- **Kit version:** 4.3 (merged from `main` on 2026-11-30; Phase 0 below was built against v4.0 and remains valid — only docs changed).
+- **Selected release profile (planning target):** BANGALORE-REPAIR (doc 13 default). VENDOR-REFERRALS and STORE-CHECKOUT stay Planned behind their own gates.
+- **Current gate:** CORE-FOUNDATION — local implementation done, staging proof and the v4.3 additions listed below still open.
+- **Last updated:** 2026-11-30
+- **Next step:** AUTH-FOUNDATION (doc 13 / doc 50), which replaces the retired "Gate 0A". OTP is no longer a launch requirement.
+
+## v4.3 gate mapping
+| v4.3 gate | Status | Notes |
+|---|---|---|
+| CORE-FOUNDATION | ◐ local done | Missing from v4.3: typed capability/dependency registry with Planned/Blocked/Ready/Enabled/Paused states and per-feature stop behaviour (doc 61; current `src/lib/flags` is a precursor), configuration/readiness status, idempotency/outbox helpers beyond the tables, and isolated **staging** D1/R2 (needs approval). |
+| AUTH-FOUNDATION | Planned (next) | Doc 29 one-time `owner_setup_grants` first-owner setup + reviewed recovery; doc 50 `/admin/settings/authentication` with `auth_policy` / `auth_policy_audit` / provider readiness, desired vs effective, locked controls, recent-MFA versioned saves; customer email/password + verification link + reset (Resend adapter mocked); Google effective only when configured; guest sessions/grants; gating of `/api/auth/*` by effective policy; invite flow; tests for init races, replay, linking, bypass, revocation, guest isolation. Already done: privileged email/password + TOTP with per-session assurance. |
+| MONETIZATION-BASELINE | Planned | Docs 51–56: settings + typed policy with fake provider, all channels off, excluded-route tests. |
+| Gate 0A (OTP) | **Retired** | Doc 50 supersedes it. Email/SMS/WhatsApp OTP are now AUTH-EMAIL-OTP / AUTH-SMS-OTP / AUTH-WHATSAPP-OTP expansion gates; no MSG91/WhatsApp account is needed for launch. |
 
 ## Completed with evidence
 
@@ -77,4 +87,4 @@
 All 23 flags are **off** in every environment (`FEATURE_FLAGS=""`). External-effect flags cannot be enabled in local/test by construction. No staging/production environments are configured.
 
 ## Next step
-Gate 0A per doc 13: Better Auth phone-number and email-OTP plugins with mock MSG91/Resend adapters (flags `auth_sms`, `auth_email_otp` off by default), atomic auth rate buckets, OTP expiry/replay/three-guess/race tests, account linking, and proof that every customer login path is denied privileged portals. Then Phase 1.
+AUTH-FOUNDATION (see gate mapping), plus the CORE-FOUNDATION capability registry from doc 61. Then MONETIZATION-BASELINE and PUBLIC-CATALOGUE (Phase 1).

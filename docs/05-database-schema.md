@@ -42,32 +42,52 @@ Verified fitment requires evidence, reviewer and applicable variant/revision sco
 | Table | Key fields / constraints |
 |---|---|
 | warehouses | id, branch_id nullable, name, active |
-| inventory | id, warehouse_id, product_id, on_hand, reserved, version; unique pair; 0 <= reserved <= on_hand |
+| inventory | id, warehouse_id, product_id, on_hand, reserved, version; unique pair; 0 <= reserved <= on_hand; on_hand is eligible sellable stock only, with held units accounted separately under doc 59 |
 | stock_movements | product_id, warehouse_id, delta, reason, actor, source_type/id, idempotency_key unique |
 | stock_reservations | order_id, inventory_id, quantity positive, expires_at, status, idempotency_key unique |
 | carts / cart_items | customer_id or protected guest token, product_id, variant_id nullable, quantity, unique cart/product/fitment |
-| orders | public_reference unique, customer_id, state, totals_paise, currency, shipping address snapshot private, price_version, payment_mode |
+| orders | public_reference unique, customer_id nullable, guest_contact_id nullable, state, totals_paise, currency, shipping address snapshot private, price_version, payment_mode; exactly one ownership mode until audited claim |
 | order_items | order_id, product_id, SKU/name/price/tax/warranty snapshots, quantity, verified_fitment_id nullable |
 | payments | order_id or repair_invoice_id (one target), provider_order_id unique, provider_payment_id unique nullable, amount_paise, status, currency |
 | payment_events | provider, provider_event_key unique, verified_at, payload_hash, processing status; restricted raw data if required |
 | shipments | order_id, approved carrier, tracking reference, status, risk review |
 | invoices / invoice_items | unique invoice number, order_id or repair_id, billing/tax snapshot, amount, status, restricted document key |
-| warranties | product/repair reference, customer_id, start/end, scope_snapshot, terms_version |
+| warranties | typed order_item/repair/asset references, customer_id nullable or canonical guest/contact ownership reference, start/end, scope_snapshot, terms_version; preserve original terms and explicit replacement coverage decisions |
 | refunds | payment_id, provider_ref unique, amount, reason, status; enforce total refunded <= captured |
 
 ## Repair operations
 | Table | Key fields / constraints |
 |---|---|
-| customer_vehicles | customer_id, variant_id nullable, make/model free text if unknown, serial/VIN optional private |
+| customer_vehicles | customer_id, variant_id nullable, make/model free text if unknown, vehicle serial/VIN optional private; physical battery identity is a separate linked asset (doc 57) |
 | repair_bookings | reference unique, customer_id nullable, lead_id unique nullable, branch_id, service_id, vehicle_id nullable, issue summary, preferred slot, status |
-| repair_jobs | booking_id unique, branch_id, assigned_technician, safety_class, status, inspection timestamps |
+| repair_jobs | booking_id unique, branch_id, assigned_technician, safety_class, status, inspection timestamps, job_kind original/rework, parent_job_id nullable FK, support_case_id nullable FK; rework requires an existing parent and case plus a new booking/job pair; immutable lineage, no self-parent |
 | diagnostic_reports | job_id, version, private measurements/findings, customer_summary, reviewer, published_at; unique(job_id,version) |
 | repair_quotes | booking_id, version, status, expires_at, total_paise, terms_snapshot; unique(booking_id,version) |
 | quote_items | quote_id, service/product reference nullable, description, quantity, amount_paise |
-| quote_decisions | quote_id unique, customer_id, decision, timestamp, approved_snapshot_hash |
+| quote_decisions | quote_id unique, customer_id nullable or canonical guest/contact ownership reference, decision, timestamp, approved_snapshot_hash, approval_mode self_service/assisted, assisted_authorization_id nullable, staff_recorder_id nullable; self-service requires verified owner, assisted requires consumed one-use evidence under doc 50 §6.1 |
 | job_parts | job_id, product_id, quantity, status, stock_movement_id |
 | repair_events | booking/job_id, event_type, actor, occurred_at, public_message nullable, internal_notes private |
 | attachments | owner resource FK (typed join tables), storage_key, classification, uploader, scan_status, retention_until |
+
+A warranty/rework case creates a new booking and its unique job, with `parent_job_id` pointing to the job being remedied and `support_case_id` to the canonical case. Do not reuse the original booking or its unique `lead_id`; the rework booking normally has `lead_id=null` and follows its case/parent relationship. Verify the same entitled customer/asset and authorized branch context. Preserve original completion, quotes, stock issues and cost facts. An audited correction to an original record appends evidence and does not authorize new work, replay movements or reset the original completion count (docs 08/58).
+
+## Asset custody, after-sales and receiving (V4.3)
+
+These logical extensions reuse the above masters; docs 57–59 define fields, state machines, scopes and acceptance. No record below grants public, vendor, partner or MCP access.
+
+| Records | Canonical purpose and constraints |
+|---|---|
+| `battery_assets`, `asset_intakes` | Physical item identity and documented receipt, distinct from model/SKU and legal ownership; private serial/evidence, existing customer/vehicle/receipt links |
+| `asset_holds` | Asset-scoped safety/identity/ownership/quality restrictions, active/released state, reviewed blocked-action policy, actor/evidence/version and optional link to existing `inventory_holds`; no quantity balance; customer-property holds never create business stock |
+| `asset_custody_events`, `asset_transfers`, `asset_dispositions` | Ordered immutable custody evidence and approved movements/outcomes; guarded active-movement reference on asset prevents concurrent conflicting movements; owner authorization and receiver/safety review separate |
+| `asset_allocations`, `asset_job_links` | Unit-to-order/job-part allocation and received/removed/installed history; partial unique active-unit allocation; reference canonical stock movements, never another quantity balance |
+| `support_cases`, typed `support_case_links`, `support_case_events` | One CRM case queue for complaints/warranty/returns/rework; canonical customer/guest ownership, branch/owner scope, independent case state and immutable history |
+| `case_assessments`, `case_remedies` | Versioned policy/evidence review and proposed/approved remedy; financial execution references existing authorized payment/refund services |
+| `case_return_authorizations`, `case_return_items` | Reviewed transport, partial quantities, receipt and disposition; cumulative approved/received/completed returns bounded by fulfillment, no duplicate physical unit or automatic restock |
+| `suppliers`, `purchase_receipts`, `purchase_receipt_lines`, `receipt_cost_allocations` | Doc 59 supplier provenance, receiving review and verified costs; supplier identity reuses CRM company/contact; cost snapshots/entries remain doc 17 |
+| `inventory_holds`, `supplier_returns`, `supplier_return_lines` | Doc 59 non-sellable held units and reviewed supplier returns; `allocated_return_quantity <= remaining_quantity`, exact unit exclusivity, no order-only reservation reuse; reconcile physical balances without double-counting `inventory.on_hand`; link doc 57 assets/holds where applicable |
+
+Add typed case links to existing CRM tasks/communications and asset links to private attachments. No free-form polymorphic ID establishes authorization. Index branch/owner/state/due dates, source references, resource links and normalized internal asset identifiers. All mutations use expected versions, scoped idempotency, guarded D1 batches, audit/outbox and authoritative eligibility. Customer property does not enter business inventory without a separately documented ownership transfer and receiving process. Receipt, safe stock release, customer remedy and provider refund are distinct events.
 
 ## Leads and vendors (see doc 10)
 | Table | Key fields / constraints |
@@ -117,3 +137,13 @@ V3 implementation: use Drizzle SQLite schema and reviewed D1 migrations. Use CHE
 
 ## V4 schema extensions
 Integrate doc 29 library-generated auth/plugin migrations and rate buckets; doc 32 notifications; docs 33–39 CRM opportunities, tasks, company links, communications, campaign and activity records; docs 42, 44, 47 integration subscriptions/inbox, connections/grants, encrypted credential refs, action approvals, maps, external links, sync jobs/cursors/conflicts. These are logical extensions, not separate customer/lead masters. Reconcile table/column names with existing schema before generating migrations. Use TEXT IDs, INTEGER UTC milliseconds and paise, SQLite CHECK/FK/unique indexes; index owner/branch/vendor + status/due date. All additions in canonical D1 per environment, use atomic batch guards and audit/outbox in same mutation (doc 28). No raw OTP, plaintext external secrets or unnecessary PII in delivery/sync rows. External scope and consent checked on every read/write. Do not duplicate tables when earlier schema already covers a concept.
+
+## V4.1 authentication policy and guests
+Use doc 50 logical schema: `auth_policy`, `auth_policy_audit`, server-managed provider readiness and scoped `guest_sessions` / `guest_resource_grants`. Reconcile with existing audit, contact, cart and identity tables, do not create duplicate masters. Guest contacts are not authenticated users; use nullable customer linkage and explicit guest ownership for bookings/orders, scoped permissions, and private contact snapshot. Claim transfers ownership atomically after verified proof and review as needed. Adjust warranty, return, invoice and tracking paths to preserve guest ownership or require verified account claim; never create placeholder authenticated users. Phone is unverified at intake, no automatic account merge based on matching contact strings.
+
+## V4.2 additive schema
+Docs 52, 54, 55 and 56 specify new monetization settings, readiness, placements, content policy, history, reporting, sponsorship and affiliate tables. Use additive Drizzle D1 migrations; reuse role/permission, audit, integration vault, CRM company and invoice/payment records; resolve canonical existing names before coding. All channels off by default, strict CHECK/unique/FK and conditional atomic revisions, integer paise/exact source decimals. No raw ad user IDs or click-level Google tracking. Validate fresh and upgraded database; no production reset.
+
+## V4.3 identity and operational evidence
+
+Doc 29 defines one-time `owner_setup_grants` for first-owner setup; never store a starter password or expose public role-granting signup. Doc 50 §6.1 defines `assisted_customer_authorizations` with typed resource/action links, canonical customer/guest owner, expected resource version, approved snapshot hash, minimal private evidence, staff recorder/reviewer, expiry and one-use consumption. Quote decisions, asset handover and support acknowledgments reference that same authorization record; do not duplicate it or create a reusable guest login grant. The guarded business action consumes the matching authorization and commits decision, audit and history together. Doc 60 supplies launch-operating evidence and recovery/readiness requirements. Preserve stable IDs and branch/region links for expansion; new statuses/capabilities require reviewed migrations and transition rules.

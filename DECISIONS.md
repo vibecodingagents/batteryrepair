@@ -57,3 +57,10 @@ Phase 0 asks for synthetic identity fixtures; doc 15 lists two vendors. Vendor t
 - Approve creation of staging Cloudflare resources (D1 `br-staging-db`, R2 `br-staging-public`/`br-staging-private`) and a scoped API token, so the foundation gate can be re-run on real D1/R2/cron.
 - Confirm the Worker CPU limit (`limits.cpu_ms: 50` is a provisional value pending measurement on Workers Paid).
 - Analytics consent copy, retention periods and privacy notice wording need legal review before Phase 1 enables any third-party tag.
+
+## D-018 — Adopt kit v4.3 (2026-11-30)
+The owner re-uploaded the kit as v4.3 (61 specs) on `main`; it was merged into the implementation branch. README conflict resolved by keeping all v4.3 text and appending the "Local development" section. Consequences:
+- **Doc 50 supersedes the OTP launch requirement.** Former "Gate 0A" (SMS/email OTP) is retired; launch auth is email/password + verification link + reset, Google when configured, guest flows, and mandatory privileged TOTP (already implemented, D-006). OTP methods become expansion gates AUTH-EMAIL-OTP / AUTH-SMS-OTP / AUTH-WHATSAPP-OTP.
+- Gate IDs now follow doc 13 v4.3 (CORE-FOUNDATION, AUTH-FOUNDATION, MONETIZATION-BASELINE, …). Planning profile: BANGALORE-REPAIR.
+- **D-008 / D-011 to be reconciled in AUTH-FOUNDATION:** customer auth methods move from env flags (`customer_signup`, `auth_sms`, `auth_email_otp`, `auth_google`) to the doc 50 DB-backed `auth_policy` (desired) + provider readiness → effective state. Env flags remain only as environment-level emergency stops and for non-auth features; they can never enable a method the policy/readiness denies.
+- Doc 29 first-owner setup (`owner_setup_grants`, one guarded batch, no default password, no public bootstrap) replaces the Phase 0 demo-seeded admin for any non-local environment; the seeded admin stays a local-only synthetic fixture.
