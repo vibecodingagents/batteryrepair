@@ -1,21 +1,106 @@
 ---
+import { env } from "cloudflare:workers";
 import Public from "../layouts/Public.astro";
+import SafetyNotice from "../components/astro/SafetyNotice.astro";
+import { listCategories } from "../domains/catalogue/vehicles";
+import { listServices } from "../domains/catalogue/services";
+import { listAllCities } from "../domains/catalogue/locations";
+import { demoOf } from "../lib/http/page";
+const demo = demoOf(Astro);
+const [categories, services, cities] = await Promise.all([
+  listCategories(env.DB, demo),
+  listServices(env.DB, demo),
+  listAllCities(env.DB, demo),
+]);
+const steps = ["Request", "Inspect", "Quote", "Approve", "Test", "Return"];
 ---
 
-<Public title="EV Battery Repair & Replacement">
-  <h1 class="text-3xl font-bold text-brand-deep sm:text-4xl">
-    EV Battery Repair &amp; Replacement
-  </h1>
-  <p class="mt-4 max-w-2xl text-lg">
-    BatteryRepair.in is being built. No service area, inventory or pricing has been verified or
-    published yet, so no bookings or orders can be placed.
-  </p>
-  <div role="alert" class="mt-6 max-w-2xl rounded border-l-4 border-danger bg-white p-4">
-    <p class="font-semibold">Safety notice</p>
-    <p>
-      If a battery is swollen, smoking, leaking, hot or has been in water or a fire, move away from
-      it and contact local emergency services. Do not attempt to open or repair a high-voltage
-      battery yourself.
-    </p>
-  </div>
+<Public
+  title="EV Battery Repair & Replacement"
+  fullTitle="EV Battery Repair & Replacement | BatteryRepair.in"
+>
+  <section class="max-w-3xl">
+    <h1 class="text-3xl font-bold text-brand-deep sm:text-4xl">
+      EV Battery Repair &amp; Replacement
+    </h1>
+    {cities.length > 0 ? (
+      <p class="mt-4 text-lg">
+        Service is listed for {cities.map((c) => c.name).join(", ")}. Check your vehicle and area
+        before booking.
+      </p>
+    ) : (
+      <p class="mt-4 text-lg">
+        BatteryRepair.in is being built. No service area, inventory or pricing has been verified or
+        published yet, so no bookings or orders can be placed.
+      </p>
+    )}
+    <div class="mt-6 flex flex-wrap gap-3">
+      <a
+        class="min-h-11 rounded bg-brand px-5 py-3 font-semibold text-white"
+        href="/find-my-battery"
+      >
+        Find My Battery
+      </a>
+      <a
+        class="min-h-11 rounded bg-brand-deep px-5 py-3 font-semibold text-white"
+        href="/book-repair"
+      >
+        Book Repair
+      </a>
+      <a
+        class="min-h-11 rounded border border-brand-deep px-5 py-3 font-semibold text-brand-deep"
+        href="/spare-parts"
+      >
+        Find spare parts
+      </a>
+    </div>
+  </section>
+  <SafetyNotice />
+
+  <section class="mt-10" aria-labelledby="cat-h">
+    <h2 id="cat-h" class="text-2xl font-semibold">
+      Vehicle categories
+    </h2>
+    <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {categories.map((c) => (
+        <li>
+          <a class="block rounded bg-white p-4 font-medium shadow-sm" href={`/vehicles/${c.slug}`}>
+            {c.name}
+            <span class="block text-sm font-normal">
+              {c.modelCount > 0
+                ? `${c.modelCount} model${c.modelCount === 1 ? "" : "s"} listed`
+                : "No models listed yet"}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="mt-10" aria-labelledby="svc-h">
+    <h2 id="svc-h" class="text-2xl font-semibold">
+      Repair services
+    </h2>
+    {services.length === 0 ? (
+      <p class="mt-2">Service details are pending verification.</p>
+    ) : (
+      <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {services.map((s) => (
+          <li>
+            <a class="block rounded bg-white p-4 shadow-sm" href={`/battery-repair/${s.slug}`}>
+              <span class="font-medium">{s.name}</span>
+              <span class="block text-sm">{s.summary}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+    <ol class="mt-6 flex flex-wrap gap-2 text-sm" aria-label="How repair works">
+      {steps.map((s, i) => (
+        <li class="rounded bg-surface px-3 py-1 ring-1 ring-black/10">
+          {i + 1}. {s}
+        </li>
+      ))}
+    </ol>
+  </section>
 </Public>

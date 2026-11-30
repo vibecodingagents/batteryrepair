@@ -1,0 +1,94 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../../layouts/Public.astro";
+import Breadcrumbs from "../../../components/astro/Breadcrumbs.astro";
+import EmptyState from "../../../components/astro/EmptyState.astro";
+import { getCity, getState, listAreas, servicesInCity } from "../../../domains/catalogue/locations";
+import { RESERVED_ROOT_SLUGS } from "../../../lib/security/paths";
+import { canonicalRedirect, demoOf, notFound } from "../../../lib/http/page";
+const { state: stateSlug = "", city: citySlug } = Astro.params;
+if (RESERVED_ROOT_SLUGS.has(stateSlug)) return notFound();
+const demo = demoOf(Astro);
+const state = await getState(env.DB, stateSlug, demo);
+if (!state) return notFound();
+const lookup = await getCity(env.DB, state, citySlug, demo);
+if (lookup.kind === "alias")
+  return canonicalRedirect(Astro, `/${state.slug}/${lookup.canonicalSlug}`);
+if (lookup.kind === "missing") return notFound();
+const city = lookup.city;
+const [services, areas] = await Promise.all([
+  servicesInCity(env.DB, city.id, demo),
+  listAreas(env.DB, city.id, demo),
+]);
+---
+
+<Public
+  title={`EV battery repair in ${city.name}`}
+  description={`EV battery repair services with verified coverage in ${city.name}, ${state.name}.`}
+  indexable={services.length > 0}
+>
+  <Breadcrumbs
+    items={[
+      { name: "Locations", href: "/locations" },
+      { name: state.name, href: `/${state.slug}` },
+      { name: city.name, href: `/${state.slug}/${city.slug}` },
+    ]}
+  />
+  <h1 class="text-3xl font-bold">EV battery repair in {city.name}</h1>
+  <p class="mt-2 max-w-3xl">
+    Branch address, opening hours and contact details are shown only after they are verified.
+  </p>
+  <section class="mt-6" aria-labelledby="svc-h">
+    <h2 id="svc-h" class="text-xl font-semibold">
+      Services in {city.name}
+    </h2>
+    {services.length === 0 ? (
+      <EmptyState title="No active services yet">
+        Coverage in {city.name} is pending verification.
+      </EmptyState>
+    ) : (
+      <ul class="mt-2 grid gap-3 sm:grid-cols-2">
+        {services.map((s) => (
+          <li>
+            <a
+              class="block rounded bg-white p-4 shadow-sm"
+              href={`/${state.slug}/${city.slug}/${s.localSlug}`}
+            >
+              <span class="font-medium">{s.name}</span>
+              <span class="block text-sm">
+                {s.modes
+                  .split(",")
+                  .map((m) => (m === "pickup" ? "Pickup available" : "Workshop service"))
+                  .join(" · ")}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+  {areas.length > 0 && (
+    <section class="mt-6" aria-labelledby="area-h">
+      <h2 id="area-h" class="text-xl font-semibold">
+        Areas
+      </h2>
+      <ul class="mt-2 list-disc pl-6">
+        {areas.map((a) => (
+          <li>
+            <a class="underline" href={`/${state.slug}/${city.slug}/areas/${a.slug}`}>
+              {a.name}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+  <p class="mt-6">
+    <a
+      class="min-h-11 inline-block rounded bg-brand px-5 py-3 font-semibold text-white"
+      href="/book-repair"
+    >
+      Book a repair assessment
+    </a>
+  </p>
+</Public>

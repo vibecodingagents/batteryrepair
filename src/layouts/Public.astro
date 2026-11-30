@@ -4,20 +4,32 @@ import DemoBanner from "../components/astro/DemoBanner.astro";
 
 interface Props {
   title: string;
-  description?: string;
-  /** Pass false for error/utility pages. */
+  description?: string | undefined;
+  /** Pass false for error/utility/thin pages. */
   indexable?: boolean;
+  /** Full document title override (e.g. home). */
+  fullTitle?: string;
 }
 const {
   title,
-  description = "EV battery repair, diagnostics and replacement.",
+  description: descriptionProp,
   indexable = true,
+  fullTitle,
 } = Astro.props;
+const description = descriptionProp ?? "EV battery repair, diagnostics and replacement.";
 const { config } = Astro.locals;
 const robots = config.indexable && indexable ? "index, follow" : "noindex, nofollow";
 const canonical = new URL(Astro.url.pathname, Astro.site).href;
-// Third-party analytics (GTM) is intentionally NOT loaded in Phase 0. Phase 1
-// adds the consent-gated adapter; see src/domains/analytics/consent.ts.
+const nav = [
+  { href: "/battery-repair", label: "Repair" },
+  { href: "/batteries", label: "Buy Batteries" },
+  { href: "/spare-parts", label: "Spare Parts" },
+  { href: "/vehicles", label: "Vehicles" },
+  { href: "/locations", label: "Locations" },
+];
+const here = Astro.url.pathname;
+// No third-party tags are rendered here; the consent-gated adapter decides
+// per request (docs 16, 18) and private layouts never load any.
 ---
 
 <!doctype html>
@@ -25,32 +37,165 @@ const canonical = new URL(Astro.url.pathname, Astro.site).href;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title} | BatteryRepair.in</title>
+    <title>{fullTitle ?? `${title} | BatteryRepair.in`}</title>
     <meta name="description" content={description} />
     <meta name="robots" content={robots} />
-    <link rel="canonical" href={canonical} />
+    {indexable && <link rel="canonical" href={canonical} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <slot name="head" />
   </head>
-  <body class="min-h-screen font-sans antialiased">
+  <body class="flex min-h-screen flex-col font-sans antialiased" data-layout="public">
     <a class="skip-link" href="#main">
       Skip to content
     </a>
     <DemoBanner />
     <header class="bg-brand-deep text-white">
-      <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+      <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
         <a href="/" class="text-lg font-bold tracking-tight">
           BatteryRepair.in
         </a>
-        <span class="text-sm opacity-90">Repair. Replace. Recharge.</span>
+        <details class="group md:hidden [&[open]]:basis-full [&[open]]:order-last">
+          <summary class="min-h-11 cursor-pointer list-none rounded border border-white/40 px-3 py-2">
+            Menu
+          </summary>
+          <nav aria-label="Main" class="mt-2 pb-2">
+            <ul class="space-y-1">
+              {nav.map((n) => (
+                <li>
+                  <a
+                    class="block py-2"
+                    href={n.href}
+                    aria-current={here.startsWith(n.href) ? "page" : undefined}
+                  >
+                    {n.label}
+                  </a>
+                </li>
+              ))}
+              <li>
+                <a class="block py-2 font-semibold" href="/book-repair">
+                  Book Repair
+                </a>
+              </li>
+            </ul>
+          </nav>
+        </details>
+        <nav aria-label="Main" class="hidden md:block">
+          <ul class="flex items-center gap-4">
+            {nav.map((n) => (
+              <li>
+                <a
+                  class="hover:underline"
+                  href={n.href}
+                  aria-current={here.startsWith(n.href) ? "page" : undefined}
+                >
+                  {n.label}
+                </a>
+              </li>
+            ))}
+            <li>
+              <a
+                class="rounded bg-white px-3 py-2 font-semibold text-brand-deep"
+                href="/book-repair"
+              >
+                Book Repair
+              </a>
+            </li>
+          </ul>
+        </nav>
+        <form action="/search" method="get" role="search" class="flex w-full gap-2 md:w-auto">
+          <label for="site-search" class="sr-only">
+            Search vehicles, batteries and parts
+          </label>
+          <input
+            id="site-search"
+            name="q"
+            type="search"
+            maxlength="80"
+            placeholder="Search model, SKU or part"
+            class="min-h-11 w-full rounded px-3 text-graphite md:w-64"
+          />
+          <button class="min-h-11 rounded border border-white/60 px-3" type="submit">
+            Search
+          </button>
+        </form>
       </div>
     </header>
-    <main id="main" class="mx-auto max-w-6xl px-4 py-8">
+    <main id="main" class="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
       <slot />
     </main>
     <footer class="border-t border-black/10 bg-white">
-      <div class="mx-auto max-w-6xl px-4 py-6 text-sm">
-        <p>© BatteryRepair.in. Business details pending verification.</p>
+      <div class="mx-auto grid max-w-6xl gap-6 px-4 py-8 text-sm sm:grid-cols-2 md:grid-cols-5">
+        <div>
+          <p class="font-semibold">Services</p>
+          <ul class="mt-2 space-y-1">
+            <li>
+              <a href="/battery-repair">Battery repair</a>
+            </li>
+            <li>
+              <a href="/locations">Locations</a>
+            </li>
+            <li>
+              <a href="/find-my-battery">Find my battery</a>
+            </li>
+          </ul>
+        </div>
+        <div>
+          <p class="font-semibold">Shop</p>
+          <ul class="mt-2 space-y-1">
+            <li>
+              <a href="/batteries">Batteries</a>
+            </li>
+            <li>
+              <a href="/spare-parts">Spare parts</a>
+            </li>
+            <li>
+              <a href="/vehicles">Vehicles</a>
+            </li>
+          </ul>
+        </div>
+        <div>
+          <p class="font-semibold">Company</p>
+          <ul class="mt-2 space-y-1">
+            <li>
+              <a href="/about-us">About us</a>
+            </li>
+            <li>
+              <a href="/contact-us">Contact us</a>
+            </li>
+          </ul>
+        </div>
+        <div>
+          <p class="font-semibold">Support</p>
+          <ul class="mt-2 space-y-1">
+            <li>
+              <a href="/warranty">Warranty</a>
+            </li>
+            <li>
+              <a href="/shipping-policy">Shipping policy</a>
+            </li>
+            <li>
+              <a href="/return-policy">Return policy</a>
+            </li>
+            <li>
+              <a href="/login">Partner and staff login</a>
+            </li>
+          </ul>
+        </div>
+        <div>
+          <p class="font-semibold">Legal</p>
+          <ul class="mt-2 space-y-1">
+            <li>
+              <a href="/privacy-policy">Privacy policy</a>
+            </li>
+            <li>
+              <a href="/terms-and-conditions">Terms and conditions</a>
+            </li>
+          </ul>
+        </div>
       </div>
+      <p class="mx-auto max-w-6xl px-4 pb-6 text-sm">
+        © BatteryRepair.in. Business details pending verification.
+      </p>
     </footer>
   </body>
 </html>

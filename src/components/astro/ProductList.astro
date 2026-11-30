@@ -1,0 +1,72 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../layouts/Public.astro";
+import Breadcrumbs from "./Breadcrumbs.astro";
+import EmptyState from "./EmptyState.astro";
+import { formatInr } from "../../domains/catalogue/fitment";
+import { getProductCategory, listProducts } from "../../domains/catalogue/products";
+import { demoOf, notFound } from "../../lib/http/page";
+interface Props {
+  section: "batteries" | "spare-parts";
+  slug: string | undefined;
+}
+const { section, slug } = Astro.props;
+const demo = demoOf(Astro);
+const category = await getProductCategory(env.DB, section, slug, demo);
+if (!category) return notFound();
+const pageParam = Number(Astro.url.searchParams.get("page") ?? "1");
+const page = Number.isInteger(pageParam) && pageParam > 0 ? pageParam : 1;
+const { items, hasNext } = await listProducts(env.DB, category.id, demo, page);
+const label = section === "batteries" ? "Batteries" : "Spare parts";
+const priceText = (p: (typeof items)[number]) =>
+  p.saleMode === "installation_only"
+    ? "Supplied with installation"
+    : p.saleMode === "quote" || p.pricePaise === null
+      ? "Price on request"
+      : formatInr(p.pricePaise);
+---
+
+<Public title={`${category.name} – ${label}`} indexable={items.length > 0 && page === 1}>
+  <Breadcrumbs
+    items={[
+      { name: label, href: `/${section}` },
+      { name: category.name, href: `/${section}/${category.slug}` },
+    ]}
+  />
+  <h1 class="text-3xl font-bold">{category.name}</h1>
+  <div class="mt-6">
+    {items.length === 0 ? (
+      <EmptyState title="No products listed yet">
+        Ask us about your requirement:{" "}
+        <a class="underline" href="/request-quote">
+          request a quote
+        </a>
+        .
+      </EmptyState>
+    ) : (
+      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((p) => (
+          <li>
+            <a class="block rounded bg-white p-4 shadow-sm" href={`/products/${p.slug}`}>
+              <span class="font-medium">{p.name}</span>
+              <span class="block text-sm">SKU {p.sku}</span>
+              <span class="block text-sm">{priceText(p)}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+  <nav aria-label="Pagination" class="mt-6 flex gap-4">
+    {page > 1 && (
+      <a class="underline" rel="prev" href={`?page=${page - 1}`}>
+        Previous
+      </a>
+    )}
+    {hasNext && (
+      <a class="underline" rel="next" href={`?page=${page + 1}`}>
+        Next
+      </a>
+    )}
+  </nav>
+</Public>

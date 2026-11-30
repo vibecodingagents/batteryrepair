@@ -1,0 +1,58 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../../../layouts/Public.astro";
+import Breadcrumbs from "../../../../components/astro/Breadcrumbs.astro";
+import EmptyState from "../../../../components/astro/EmptyState.astro";
+import {
+  getArea,
+  getCity,
+  getState,
+  servicesInCity,
+} from "../../../../domains/catalogue/locations";
+import { RESERVED_ROOT_SLUGS } from "../../../../lib/security/paths";
+import { canonicalRedirect, demoOf, notFound } from "../../../../lib/http/page";
+const { state: stateSlug = "", city: citySlug, area: areaSlug } = Astro.params;
+if (RESERVED_ROOT_SLUGS.has(stateSlug)) return notFound();
+const demo = demoOf(Astro);
+const state = await getState(env.DB, stateSlug, demo);
+if (!state) return notFound();
+const lookup = await getCity(env.DB, state, citySlug, demo);
+if (lookup.kind === "alias")
+  return canonicalRedirect(Astro, `/${state.slug}/${lookup.canonicalSlug}/areas/${areaSlug}`);
+if (lookup.kind === "missing") return notFound();
+const city = lookup.city;
+const area = await getArea(env.DB, city.id, areaSlug, demo);
+if (!area) return notFound();
+const services = await servicesInCity(env.DB, city.id, demo, area.id);
+---
+
+<Public title={`EV battery repair near ${area.name}, ${city.name}`} indexable={services.length > 0}>
+  <Breadcrumbs
+    items={[
+      { name: "Locations", href: "/locations" },
+      { name: state.name, href: `/${state.slug}` },
+      { name: city.name, href: `/${state.slug}/${city.slug}` },
+      { name: area.name, href: `/${state.slug}/${city.slug}/areas/${area.slug}` },
+    ]}
+  />
+  <h1 class="text-3xl font-bold">EV battery repair near {area.name}</h1>
+  <p class="mt-2 max-w-3xl">
+    {area.name} is part of our {city.name} coverage. This area is not a separate branch.
+  </p>
+  {services.length === 0 ? (
+    <EmptyState title="No active services yet">
+      Coverage for {area.name} is pending verification.
+    </EmptyState>
+  ) : (
+    <ul class="mt-4 list-disc pl-6">
+      {services.map((s) => (
+        <li>
+          <a class="underline" href={`/${state.slug}/${city.slug}/${s.localSlug}`}>
+            {s.name}
+          </a>
+          {s.modes.includes("pickup") && " — pickup available"}
+        </li>
+      ))}
+    </ul>
+  )}
+</Public>

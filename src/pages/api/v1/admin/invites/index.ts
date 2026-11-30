@@ -19,7 +19,7 @@ export const prerender = false;
 const bodySchema = z.strictObject({
   email: z.string().max(254),
   role: z.enum(["admin", "staff", "technician"]),
-  branchId: z.string().uuid().nullable().default(null),
+  branchId: z.uuid().nullable().default(null),
 });
 
 export const POST: APIRoute = async ({ request, locals }) => {

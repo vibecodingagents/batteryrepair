@@ -1,0 +1,76 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../layouts/Public.astro";
+import EmptyState from "../../components/astro/EmptyState.astro";
+import { normalizeQuery, searchCatalogue } from "../../domains/catalogue/search";
+import { demoOf } from "../../lib/http/page";
+const q = normalizeQuery(Astro.url.searchParams.get("q"));
+const hits = q.length >= 2 ? await searchCatalogue(env.DB, q, demoOf(Astro), 30) : [];
+const groups = [
+  { kind: "model", label: "Vehicles" },
+  { kind: "product", label: "Batteries and parts" },
+  { kind: "service", label: "Services" },
+] as const;
+// Search results are never indexed (doc 12); the query is not logged or sent anywhere.
+---
+
+<Public title={q ? "Search results" : "Search"} indexable={false}>
+  <h1 class="text-3xl font-bold">Search</h1>
+  <form action="/search" method="get" role="search" class="mt-4 flex max-w-xl gap-2">
+    <label for="q" class="sr-only">
+      Search
+    </label>
+    <input
+      id="q"
+      name="q"
+      type="search"
+      maxlength="80"
+      value={q}
+      class="min-h-11 w-full rounded border border-black/30 px-3"
+    />
+    <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white" type="submit">
+      Search
+    </button>
+  </form>
+  {q.length > 0 && q.length < 2 && <p class="mt-4">Enter at least 2 characters.</p>}
+  {q.length >= 2 && hits.length === 0 && (
+    <div class="mt-6">
+      <EmptyState title="No results">
+        Try a model name or part number, browse{" "}
+        <a class="underline" href="/vehicles">
+          vehicles
+        </a>
+        , or{" "}
+        <a class="underline" href="/request-quote">
+          ask us
+        </a>
+        . A matching voltage alone never means a battery fits.
+      </EmptyState>
+    </div>
+  )}
+  {hits.length > 0 && (
+    <div class="mt-6 space-y-6" data-result-count={hits.length}>
+      {groups.map((g) => {
+        const rows = hits.filter((h) => h.kind === g.kind);
+        return (
+          rows.length > 0 && (
+            <section>
+              <h2 class="text-xl font-semibold">{g.label}</h2>
+              <ul class="mt-2 list-disc pl-6">
+                {rows.map((h) => (
+                  <li>
+                    <a class="underline" href={h.path}>
+                      {h.title}
+                    </a>
+                    {h.exact && " — exact part number match"}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        );
+      })}
+      <p class="text-sm">A search result is not a fitment confirmation.</p>
+    </div>
+  )}
+</Public>

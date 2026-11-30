@@ -1,0 +1,43 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../layouts/Public.astro";
+import Breadcrumbs from "./Breadcrumbs.astro";
+import EmptyState from "./EmptyState.astro";
+import { listProductCategories } from "../../domains/catalogue/products";
+import { demoOf } from "../../lib/http/page";
+interface Props {
+  section: "batteries" | "spare-parts";
+}
+const { section } = Astro.props;
+const label = section === "batteries" ? "Batteries" : "Spare parts";
+const categories = await listProductCategories(env.DB, section, demoOf(Astro));
+const total = categories.reduce((n, c) => n + c.productCount, 0);
+---
+
+<Public title={`EV ${label.toLowerCase()}`} indexable={total > 0}>
+  <Breadcrumbs items={[{ name: label, href: `/${section}` }]} />
+  <h1 class="text-3xl font-bold">EV {label.toLowerCase()}</h1>
+  <p class="mt-2 max-w-3xl">
+    Prices and stock are shown only when confirmed. High-voltage packs are supplied with
+    professional installation only.
+  </p>
+  <ul class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    {categories.map((c) => (
+      <li>
+        <a class="block rounded bg-white p-4 shadow-sm" href={`/${section}/${c.slug}`}>
+          <span class="font-medium">{c.name}</span>
+          <span class="block text-sm">
+            {c.productCount > 0
+              ? `${c.productCount} product${c.productCount === 1 ? "" : "s"}`
+              : "None listed yet"}
+          </span>
+        </a>
+      </li>
+    ))}
+  </ul>
+  {total === 0 && (
+    <div class="mt-6">
+      <EmptyState title="No products listed yet">Verified products will appear here.</EmptyState>
+    </div>
+  )}
+</Public>

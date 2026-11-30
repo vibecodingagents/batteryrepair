@@ -1,0 +1,47 @@
+---
+import Public from "../../layouts/Public.astro";
+import Breadcrumbs from "./Breadcrumbs.astro";
+import SafetyNotice from "./SafetyNotice.astro";
+interface Props {
+  title: string;
+  path: string;
+  kind: "intake" | "policy" | "company";
+}
+const { title, path, kind } = Astro.props;
+---
+
+<Public title={title} indexable={false}>
+  <Breadcrumbs items={[{ name: title, href: path }]} />
+  <h1 class="text-3xl font-bold">{title}</h1>
+  {kind === "intake" && (
+    <>
+      <p class="mt-3 max-w-3xl" role="status">
+        Online requests are not open yet. We will open booking once our service area and team are
+        verified.
+      </p>
+      <SafetyNotice />
+      <p class="mt-6">
+        Meanwhile you can{" "}
+        <a class="underline" href="/find-my-battery">
+          find your vehicle
+        </a>{" "}
+        or{" "}
+        <a class="underline" href="/locations">
+          check service locations
+        </a>
+        .
+      </p>
+    </>
+  )}
+  {kind === "policy" && (
+    <p class="mt-3 max-w-3xl" role="status">
+      This policy is being prepared and has not yet been approved. It will be published here after
+      review.
+    </p>
+  )}
+  {kind === "company" && (
+    <p class="mt-3 max-w-3xl" role="status">
+      Business details are pending verification and will be published here once confirmed.
+    </p>
+  )}
+</Public>

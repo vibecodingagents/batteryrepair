@@ -1,0 +1,39 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../../../layouts/Public.astro";
+import Breadcrumbs from "../../../../components/astro/Breadcrumbs.astro";
+import { getBrand, getCategory, listModels } from "../../../../domains/catalogue/vehicles";
+import { demoOf, notFound } from "../../../../lib/http/page";
+const demo = demoOf(Astro);
+const category = await getCategory(env.DB, Astro.params.category, demo);
+if (!category) return notFound();
+const brand = await getBrand(env.DB, category.id, Astro.params.brand, demo);
+if (!brand) return notFound();
+const models = await listModels(env.DB, category.id, brand.id, demo);
+---
+
+<Public title={`${brand.name} ${category.name.toLowerCase()} — battery repair and replacement`}>
+  <Breadcrumbs
+    items={[
+      { name: "Vehicles", href: "/vehicles" },
+      { name: category.name, href: `/vehicles/${category.slug}` },
+      { name: brand.name, href: `/vehicles/${category.slug}/${brand.slug}` },
+    ]}
+  />
+  <h1 class="text-3xl font-bold">
+    {brand.name} {category.name.toLowerCase()}
+  </h1>
+  <ul class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    {models.map((m) => (
+      <li>
+        <a
+          class="block rounded bg-white p-4 shadow-sm"
+          href={`/vehicles/${category.slug}/${brand.slug}/${m.slug}`}
+        >
+          <span class="font-medium">{m.name}</span>
+          {m.lifecycleStatus === "discontinued" && <span class="block text-sm">Discontinued</span>}
+        </a>
+      </li>
+    ))}
+  </ul>
+</Public>

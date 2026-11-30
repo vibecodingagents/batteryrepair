@@ -1,0 +1,42 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../layouts/Public.astro";
+import Breadcrumbs from "../../components/astro/Breadcrumbs.astro";
+import EmptyState from "../../components/astro/EmptyState.astro";
+import SafetyNotice from "../../components/astro/SafetyNotice.astro";
+import { listServices } from "../../domains/catalogue/services";
+import { demoOf } from "../../lib/http/page";
+const services = await listServices(env.DB, demoOf(Astro));
+---
+
+<Public
+  title="EV Battery Repair Services"
+  description="Professional EV battery assessment, repair, replacement and refurbishment."
+  indexable={services.length > 0}
+>
+  <Breadcrumbs items={[{ name: "Battery repair", href: "/battery-repair" }]} />
+  <h1 class="text-3xl font-bold">EV battery repair services</h1>
+  <p class="mt-2 max-w-3xl">
+    Every job starts with a professional assessment. We only quote repair or replacement after
+    inspection; we never assume a part fits from voltage alone.
+  </p>
+  <SafetyNotice />
+  <div class="mt-6">
+    {services.length === 0 ? (
+      <EmptyState title="Service details pending verification">
+        No service has been published yet.
+      </EmptyState>
+    ) : (
+      <ul class="grid gap-3 sm:grid-cols-2">
+        {services.map((s) => (
+          <li>
+            <a class="block rounded bg-white p-4 shadow-sm" href={`/battery-repair/${s.slug}`}>
+              <span class="font-medium">{s.name}</span>
+              <span class="block text-sm">{s.summary}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+</Public>

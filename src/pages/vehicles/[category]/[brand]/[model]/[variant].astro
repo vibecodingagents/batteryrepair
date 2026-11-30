@@ -1,0 +1,143 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../../../../layouts/Public.astro";
+import Breadcrumbs from "../../../../../components/astro/Breadcrumbs.astro";
+import FitmentBadge from "../../../../../components/astro/FitmentBadge.astro";
+import { fmtAh, fmtKwh, fmtVolts } from "../../../../../domains/catalogue/fitment";
+import {
+  getBrand,
+  getCategory,
+  getModel,
+  getVariant,
+  variantProducts,
+  variantSpecs,
+} from "../../../../../domains/catalogue/vehicles";
+import { demoOf, notFound } from "../../../../../lib/http/page";
+const demo = demoOf(Astro);
+const category = await getCategory(env.DB, Astro.params.category, demo);
+if (!category) return notFound();
+const brand = await getBrand(env.DB, category.id, Astro.params.brand, demo);
+if (!brand) return notFound();
+const model = await getModel(env.DB, category.id, brand.id, Astro.params.model, demo);
+if (!model) return notFound();
+const variant = await getVariant(env.DB, model.id, Astro.params.variant, demo);
+if (!variant) return notFound();
+const [specs, products] = await Promise.all([
+  variantSpecs(env.DB, variant.id, demo),
+  variantProducts(env.DB, variant.id, demo),
+]);
+const base = `/vehicles/${category.slug}/${brand.slug}/${model.slug}`;
+const dateIst = (ms: number | null) =>
+  ms ? new Date(ms).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "";
+---
+
+<Public
+  title={`${brand.name} ${model.name} ${variant.name} battery`}
+  indexable={specs.some((s) => s.verified) || products.some((p) => p.fitment === "verified")}
+>
+  <Breadcrumbs
+    items={[
+      { name: "Vehicles", href: "/vehicles" },
+      { name: category.name, href: `/vehicles/${category.slug}` },
+      { name: brand.name, href: `/vehicles/${category.slug}/${brand.slug}` },
+      { name: model.name, href: base },
+      { name: variant.name, href: `${base}/${variant.slug}` },
+    ]}
+  />
+  <h1 class="text-3xl font-bold">
+    {brand.name} {model.name} {variant.name} battery
+  </h1>
+  <section class="mt-6" aria-labelledby="spec-h">
+    <h2 id="spec-h" class="text-xl font-semibold">
+      Battery specification
+    </h2>
+    {specs.length === 0 ? (
+      <p class="mt-2">No reviewed battery data yet. Values are unknown.</p>
+    ) : (
+      specs.map((s) => (
+        <table class="mt-2 w-full max-w-xl bg-white text-sm">
+          <caption class="text-left font-medium">
+            {s.packRole === "traction" ? "Traction pack" : "Auxiliary battery"}{" "}
+            {s.verified ? `— reviewed ${dateIst(s.verifiedAt)}` : "— not yet verified"}
+          </caption>
+          <tbody>
+            <tr>
+              <th scope="row" class="p-2 text-left">
+                Nominal voltage
+              </th>
+              <td class="p-2">{fmtVolts(s.voltageMv)}</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-2 text-left">
+                Capacity
+              </th>
+              <td class="p-2">{fmtAh(s.capacityMah)}</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-2 text-left">
+                Energy
+              </th>
+              <td class="p-2">{fmtKwh(s.energyWh)}</td>
+            </tr>
+            <tr>
+              <th scope="row" class="p-2 text-left">
+                Chemistry
+              </th>
+              <td class="p-2">{s.chemistry ?? "Unknown"}</td>
+            </tr>
+          </tbody>
+          {s.attribution && (
+            <tfoot>
+              <tr>
+                <td colspan="2" class="p-2 text-xs">
+                  Source: {s.attribution}
+                </td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      ))
+    )}
+  </section>
+  <section class="mt-8" aria-labelledby="prod-h">
+    <h2 id="prod-h" class="text-xl font-semibold">
+      Batteries and parts
+    </h2>
+    <p class="text-sm">
+      Equal voltage or capacity does not mean a battery fits. Only verified fitment is shown as
+      compatible.
+    </p>
+    {products.length === 0 ? (
+      <p class="mt-2">
+        No products linked yet.{" "}
+        <a class="underline" href="/request-quote">
+          Request a quote
+        </a>
+        .
+      </p>
+    ) : (
+      <ul class="mt-2 space-y-2">
+        {products.map((p) => (
+          <li class="rounded bg-white p-3">
+            <a class="font-medium underline" href={`/products/${p.slug}`}>
+              {p.name}
+            </a>{" "}
+            <span class="text-sm">({p.sku})</span>
+            <div class="mt-1">
+              <FitmentBadge status={p.fitment} />
+            </div>
+            {p.restrictions && <p class="text-sm">{p.restrictions}</p>}
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+  <p class="mt-6">
+    <a
+      class="min-h-11 inline-block rounded bg-brand px-5 py-3 font-semibold text-white"
+      href="/book-repair"
+    >
+      Book a battery assessment
+    </a>
+  </p>
+</Public>

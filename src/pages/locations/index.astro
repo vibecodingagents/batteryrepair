@@ -1,0 +1,54 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../layouts/Public.astro";
+import Breadcrumbs from "../../components/astro/Breadcrumbs.astro";
+import EmptyState from "../../components/astro/EmptyState.astro";
+import { listAllCities } from "../../domains/catalogue/locations";
+import { demoOf } from "../../lib/http/page";
+const cities = await listAllCities(env.DB, demoOf(Astro));
+const byState = new Map<string, { stateName: string; stateSlug: string; cities: typeof cities }>();
+for (const c of cities) {
+  const entry = byState.get(c.stateSlug) ?? {
+    stateName: c.stateName,
+    stateSlug: c.stateSlug,
+    cities: [],
+  };
+  entry.cities.push(c);
+  byState.set(c.stateSlug, entry);
+}
+---
+
+<Public title="Service locations" indexable={cities.length > 0}>
+  <Breadcrumbs items={[{ name: "Locations", href: "/locations" }]} />
+  <h1 class="text-3xl font-bold">Service locations</h1>
+  <p class="mt-2 max-w-3xl">
+    We list a location only when service there has been verified. Workshop service and product
+    delivery areas are checked separately.
+  </p>
+  <div class="mt-6">
+    {byState.size === 0 ? (
+      <EmptyState title="No locations published yet">
+        Service coverage is pending verification.
+      </EmptyState>
+    ) : (
+      [...byState.values()].map((s) => (
+        <section class="mb-6">
+          <h2 class="text-xl font-semibold">
+            <a class="underline" href={`/${s.stateSlug}`}>
+              {s.stateName}
+            </a>
+          </h2>
+          <ul class="mt-2 list-disc pl-6">
+            {s.cities.map((c) => (
+              <li>
+                <a class="underline" href={`/${s.stateSlug}/${c.slug}`}>
+                  {c.name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    )}
+  </div>
+</Public>

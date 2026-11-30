@@ -1,0 +1,54 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../../layouts/Public.astro";
+import Breadcrumbs from "../../../components/astro/Breadcrumbs.astro";
+import EmptyState from "../../../components/astro/EmptyState.astro";
+import { getCategory, listBrands } from "../../../domains/catalogue/vehicles";
+import { demoOf, notFound } from "../../../lib/http/page";
+const demo = demoOf(Astro);
+const category = await getCategory(env.DB, Astro.params.category, demo);
+if (!category) return notFound();
+const brands = await listBrands(env.DB, category.id, demo);
+---
+
+<Public title={`${category.name} — batteries and repair`} indexable={brands.length > 0}>
+  <Breadcrumbs
+    items={[
+      { name: "Vehicles", href: "/vehicles" },
+      { name: category.name, href: `/vehicles/${category.slug}` },
+    ]}
+  />
+  <h1 class="text-3xl font-bold">{category.name}</h1>
+  <div class="mt-6">
+    {brands.length === 0 ? (
+      <EmptyState title="No models listed yet">
+        We add models only with reviewed data.{" "}
+        <a class="underline" href="/request-quote">
+          Ask about your vehicle
+        </a>
+        .
+      </EmptyState>
+    ) : (
+      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {brands.map((b) => (
+          <li>
+            <a
+              class="block rounded bg-white p-4 shadow-sm"
+              href={`/vehicles/${category.slug}/${b.slug}`}
+            >
+              <span class="font-medium">{b.name}</span>
+              <span class="block text-sm">
+                {b.modelCount} model{b.modelCount === 1 ? "" : "s"}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </div>
+  <p class="mt-6">
+    <a class="underline" href={`/battery-repair/${category.serviceSlug}`}>
+      {category.name} battery repair
+    </a>
+  </p>
+</Public>

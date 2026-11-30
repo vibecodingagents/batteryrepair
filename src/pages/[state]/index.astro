@@ -1,0 +1,34 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../layouts/Public.astro";
+import Breadcrumbs from "../../components/astro/Breadcrumbs.astro";
+import { getState, listCities } from "../../domains/catalogue/locations";
+import { RESERVED_ROOT_SLUGS } from "../../lib/security/paths";
+import { demoOf, notFound } from "../../lib/http/page";
+const slug = Astro.params.state ?? "";
+if (RESERVED_ROOT_SLUGS.has(slug)) return notFound();
+const demo = demoOf(Astro);
+const state = await getState(env.DB, slug, demo);
+if (!state) return notFound();
+const cities = await listCities(env.DB, state.id, demo);
+if (cities.length === 0) return notFound();
+---
+
+<Public title={`EV battery repair in ${state.name}`}>
+  <Breadcrumbs
+    items={[
+      { name: "Locations", href: "/locations" },
+      { name: state.name, href: `/${state.slug}` },
+    ]}
+  />
+  <h1 class="text-3xl font-bold">EV battery repair in {state.name}</h1>
+  <ul class="mt-4 list-disc pl-6">
+    {cities.map((c) => (
+      <li>
+        <a class="underline" href={`/${state.slug}/${c.slug}`}>
+          {c.name}
+        </a>
+      </li>
+    ))}
+  </ul>
+</Public>

@@ -1,0 +1,56 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../../layouts/Public.astro";
+import Breadcrumbs from "../../../components/astro/Breadcrumbs.astro";
+import SafetyNotice from "../../../components/astro/SafetyNotice.astro";
+import { getCity, getLocalService, getState } from "../../../domains/catalogue/locations";
+import { RESERVED_ROOT_SLUGS } from "../../../lib/security/paths";
+import { canonicalRedirect, demoOf, notFound } from "../../../lib/http/page";
+const { state: stateSlug = "", city: citySlug, service: localSlug } = Astro.params;
+if (RESERVED_ROOT_SLUGS.has(stateSlug)) return notFound();
+const demo = demoOf(Astro);
+const state = await getState(env.DB, stateSlug, demo);
+if (!state) return notFound();
+const lookup = await getCity(env.DB, state, citySlug, demo);
+if (lookup.kind === "alias")
+  return canonicalRedirect(Astro, `/${state.slug}/${lookup.canonicalSlug}/${localSlug}`);
+if (lookup.kind === "missing") return notFound();
+const city = lookup.city;
+const service = await getLocalService(env.DB, city.id, localSlug, demo);
+if (!service) return notFound();
+---
+
+<Public title={`${service.name} in ${city.name}`} description={service.summary}>
+  <Breadcrumbs
+    items={[
+      { name: "Locations", href: "/locations" },
+      { name: state.name, href: `/${state.slug}` },
+      { name: city.name, href: `/${state.slug}/${city.slug}` },
+      { name: service.name, href: `/${state.slug}/${city.slug}/${service.localSlug}` },
+    ]}
+  />
+  <h1 class="text-3xl font-bold">
+    {service.name} in {city.name}
+  </h1>
+  <p class="mt-2 max-w-3xl">{service.summary}</p>
+  <p class="mt-2">
+    {service.modes
+      .split(",")
+      .map((m) => (m === "pickup" ? "Pickup available in some areas" : "Workshop service"))
+      .join(" · ")}
+  </p>
+  <SafetyNotice />
+  <p class="mt-6">
+    <a class="underline" href={`/battery-repair/${service.slug}`}>
+      About this service
+    </a>
+  </p>
+  <p class="mt-6">
+    <a
+      class="min-h-11 inline-block rounded bg-brand px-5 py-3 font-semibold text-white"
+      href="/book-repair"
+    >
+      Book a repair assessment
+    </a>
+  </p>
+</Public>

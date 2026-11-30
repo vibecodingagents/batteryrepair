@@ -1,0 +1,36 @@
+---
+interface Props {
+  items: { name: string; href: string }[];
+}
+const { items } = Astro.props;
+const site = Astro.site!;
+const all = [{ name: "Home", href: "/" }, ...items];
+const jsonLd = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: all.map((item, i) => ({
+    "@type": "ListItem",
+    position: i + 1,
+    name: item.name,
+    item: new URL(item.href, site).href,
+  })),
+}).replace(/</g, "\\u003c");
+---
+
+<nav aria-label="Breadcrumb" class="mb-4 text-sm">
+  <ol class="flex flex-wrap gap-1">
+    {all.map((item, i) => (
+      <li class="flex items-center gap-1">
+        {i > 0 && <span aria-hidden="true">›</span>}
+        {i === all.length - 1 ? (
+          <span aria-current="page">{item.name}</span>
+        ) : (
+          <a class="underline" href={item.href}>
+            {item.name}
+          </a>
+        )}
+      </li>
+    ))}
+  </ol>
+</nav>
+<script type="application/ld+json" is:inline set:html={jsonLd} />

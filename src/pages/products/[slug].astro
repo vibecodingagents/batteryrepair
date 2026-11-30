@@ -1,0 +1,140 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../layouts/Public.astro";
+import Breadcrumbs from "../../components/astro/Breadcrumbs.astro";
+import SafetyNotice from "../../components/astro/SafetyNotice.astro";
+import { fmtAh, fmtKwh, fmtVolts, formatInr, productCta } from "../../domains/catalogue/fitment";
+import { getProduct, isFitmentSensitive, productFitments } from "../../domains/catalogue/products";
+import { demoOf, notFound } from "../../lib/http/page";
+const demo = demoOf(Astro);
+const product = await getProduct(env.DB, Astro.params.slug, demo);
+if (!product) return notFound();
+const fitments = await productFitments(env.DB, product.id, demo);
+const cta = productCta({
+  saleMode: product.saleMode as "checkout" | "quote" | "installation_only",
+  riskClass: product.riskClass as "low" | "medium" | "high_voltage",
+  pricePaise: product.pricePaise,
+  // Product page has no selected vehicle: fitment must be checked per vehicle.
+  fitment: null,
+  fitmentSensitive: isFitmentSensitive(product),
+  checkoutEnabled: Astro.locals.config.flags.checkout,
+  inStock: false,
+});
+const CTA_LINKS = {
+  add_to_cart: { href: "/cart", label: "Add to cart" },
+  request_quote: { href: "/request-quote", label: "Request a quote" },
+  check_compatibility: { href: "/find-my-battery", label: "Check compatibility" },
+  book_installation: { href: "/book-repair", label: "Book inspection and installation" },
+  unavailable: { href: "/request-quote", label: "Ask about availability" },
+} as const;
+const action = CTA_LINKS[cta.kind];
+const priceText =
+  product.saleMode === "installation_only"
+    ? "Supplied with professional installation — quoted after inspection"
+    : product.pricePaise === null
+      ? "Price on request"
+      : formatInr(product.pricePaise);
+const sectionLabel = product.category.section === "batteries" ? "Batteries" : "Spare parts";
+---
+
+<Public
+  title={`${product.name}${product.oemPartNumber ? ` ${product.oemPartNumber}` : ""}`}
+  description={product.summary ?? undefined}
+>
+  <Breadcrumbs
+    items={[
+      { name: sectionLabel, href: `/${product.category.section}` },
+      {
+        name: product.category.name,
+        href: `/${product.category.section}/${product.category.slug}`,
+      },
+      { name: product.name, href: `/products/${product.slug}` },
+    ]}
+  />
+  <h1 class="text-3xl font-bold">{product.name}</h1>
+  <p class="mt-1 text-sm">
+    SKU {product.sku}
+    {product.oemPartNumber && ` · Part no. ${product.oemPartNumber}`} ·{" "}
+    {product.condition === "new" ? "New" : "Refurbished"}
+  </p>
+  {product.summary && <p class="mt-3 max-w-3xl">{product.summary}</p>}
+  <p class="mt-4 text-lg font-semibold" data-testid="price">
+    {priceText}
+  </p>
+  <p class="mt-1 text-sm">Stock: not currently available online.</p>
+  {product.riskClass === "high_voltage" && <SafetyNotice />}
+  <div class="mt-6">
+    <a
+      class="min-h-11 inline-block rounded bg-brand px-5 py-3 font-semibold text-white"
+      href={action.href}
+      data-cta={cta.kind}
+    >
+      {action.label}
+    </a>
+    {cta.reason && (
+      <p class="mt-2 text-sm" data-testid="cta-reason">
+        {cta.reason}
+      </p>
+    )}
+  </div>
+  <section class="mt-8" aria-labelledby="spec-h">
+    <h2 id="spec-h" class="text-xl font-semibold">
+      Specifications
+    </h2>
+    <table class="mt-2 w-full max-w-xl bg-white text-sm">
+      <tbody>
+        <tr>
+          <th scope="row" class="p-2 text-left">
+            Voltage
+          </th>
+          <td class="p-2">{fmtVolts(product.voltageMv)}</td>
+        </tr>
+        <tr>
+          <th scope="row" class="p-2 text-left">
+            Capacity
+          </th>
+          <td class="p-2">{fmtAh(product.capacityMah)}</td>
+        </tr>
+        <tr>
+          <th scope="row" class="p-2 text-left">
+            Energy
+          </th>
+          <td class="p-2">{fmtKwh(product.energyWh)}</td>
+        </tr>
+        <tr>
+          <th scope="row" class="p-2 text-left">
+            Chemistry
+          </th>
+          <td class="p-2">{product.chemistry ?? "Unknown"}</td>
+        </tr>
+        <tr>
+          <th scope="row" class="p-2 text-left">
+            Connector
+          </th>
+          <td class="p-2">{product.connector ?? "Unknown"}</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+  <section class="mt-8" aria-labelledby="fit-h">
+    <h2 id="fit-h" class="text-xl font-semibold">
+      Verified fitment
+    </h2>
+    {fitments.length === 0 ? (
+      <p class="mt-2">
+        No verified fitment yet. Fitment verification is required before purchase or installation.
+      </p>
+    ) : (
+      <ul class="mt-2 list-disc pl-6">
+        {fitments.map((f) => (
+          <li>
+            <a class="underline" href={f.path}>
+              {f.vehicle} {f.variant}
+            </a>
+            {f.restrictions && ` — ${f.restrictions}`}
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+</Public>

@@ -1,0 +1,60 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../layouts/Public.astro";
+import Breadcrumbs from "../../components/astro/Breadcrumbs.astro";
+import EmptyState from "../../components/astro/EmptyState.astro";
+import SafetyNotice from "../../components/astro/SafetyNotice.astro";
+import { getService, serviceLocations } from "../../domains/catalogue/services";
+import { demoOf, notFound } from "../../lib/http/page";
+const demo = demoOf(Astro);
+const service = await getService(env.DB, Astro.params.service, demo);
+if (!service) return notFound();
+const locations = await serviceLocations(env.DB, service.id, demo);
+---
+
+<Public title={service.name} description={service.summary}>
+  <Breadcrumbs
+    items={[
+      { name: "Battery repair", href: "/battery-repair" },
+      { name: service.name, href: `/battery-repair/${service.slug}` },
+    ]}
+  />
+  <h1 class="text-3xl font-bold">{service.name}</h1>
+  <p class="mt-2 max-w-3xl">{service.summary}</p>
+  {service.hazardClass === "high_voltage" && <SafetyNotice />}
+  <section class="mt-8" aria-labelledby="loc-h">
+    <h2 id="loc-h" class="text-xl font-semibold">
+      Where this service is available
+    </h2>
+    {locations.length === 0 ? (
+      <EmptyState title="No active locations yet">
+        This service is not yet available in any published location.
+      </EmptyState>
+    ) : (
+      <ul class="mt-2 list-disc pl-6">
+        {locations.map((l) => (
+          <li>
+            <a class="underline" href={`/${l.stateSlug}/${l.citySlug}/${l.localSlug}`}>
+              {service.name} in {l.cityName}
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </section>
+  {service.categorySlug && (
+    <p class="mt-6">
+      <a class="underline" href={`/vehicles/${service.categorySlug}`}>
+        Browse {service.categoryName?.toLowerCase()} models
+      </a>
+    </p>
+  )}
+  <p class="mt-6">
+    <a
+      class="min-h-11 inline-block rounded bg-brand px-5 py-3 font-semibold text-white"
+      href="/book-repair"
+    >
+      Book a repair assessment
+    </a>
+  </p>
+</Public>

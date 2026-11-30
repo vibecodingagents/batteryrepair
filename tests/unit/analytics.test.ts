@@ -170,3 +170,16 @@ describe("sanitizers and guards", () => {
     ).toBe(true);
   });
 });
+
+describe("tracked routes use registered page groups", () => {
+  it("every tracked pageGroup is a valid page_view page_group", () => {
+    for (const [route, t] of Object.entries(ROUTE_REGISTRY)) {
+      if (t.kind !== "tracked") continue;
+      const ok = validateClientEvent("page_view", {
+        page_group: t.pageGroup,
+        page_template: route.replace(/\[/g, "[").replace(/\]/g, "]"),
+      });
+      expect(ok.ok, route).toBe(true);
+    }
+  });
+});
