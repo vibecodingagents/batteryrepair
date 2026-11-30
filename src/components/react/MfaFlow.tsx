@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { authPost } from "./authApi";
 
 interface Props {
-  mode: "challenge" | "enroll" | "reauth" | "done";
+  mode: "challenge" | "enroll" | "reauth" | "stepup" | "done";
   returnTo: string;
 }
 
@@ -64,6 +64,11 @@ export default function MfaFlow({ mode, returnTo }: Props) {
           Continue
         </a>
       </p>
+    );
+  }
+  if (mode === "stepup") {
+    return (
+      <CodeForm onDone={go} label="Confirm the current 6-digit code from your authenticator app" />
     );
   }
   if (mode === "challenge") {

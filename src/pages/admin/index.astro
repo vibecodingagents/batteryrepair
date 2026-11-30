@@ -13,7 +13,14 @@ const actor = Astro.locals.actor!;
     Signed in with verified email and authenticator. Roles:{" "}
     {actor.memberships.map((m) => m.role).join(", ")}
   </p>
-  <p class="mt-4 text-sm">Business modules arrive in later phases (doc 13).</p>
+  <ul class="mt-4 list-disc pl-6">
+    <li>
+      <a class="text-brand underline" href="/admin/settings/authentication">
+        Authentication Settings
+      </a>
+    </li>
+  </ul>
+  <p class="mt-4 text-sm">Business modules arrive in later gates (doc 13).</p>
   <div class="mt-6">
     <SignOutButton client:load />
   </div>

@@ -22,6 +22,18 @@ export const ROUTE_REGISTRY: Record<string, RouteTracking> = {
   "/api/v1/auth/capabilities": { kind: "excluded", reason: "api" },
   "/api/v1/admin/settings/authentication": { kind: "excluded", reason: "api" },
   "/api/v1/admin/settings/authentication/history": { kind: "excluded", reason: "api" },
+  "/register": { kind: "excluded", reason: "auth" },
+  "/verify": { kind: "excluded", reason: "auth" },
+  "/forgot-password": { kind: "excluded", reason: "auth" },
+  "/reset-password": { kind: "excluded", reason: "auth" },
+  "/setup": { kind: "excluded", reason: "auth" },
+  "/my-account/security": { kind: "excluded", reason: "private" },
+  "/admin/settings/authentication": { kind: "excluded", reason: "private" },
+  "/api/v1/setup/pending": { kind: "excluded", reason: "api" },
+  "/api/v1/setup/owner": { kind: "excluded", reason: "api" },
+  "/api/v1/setup/invites/[id]/accept": { kind: "excluded", reason: "api" },
+  "/api/v1/admin/invites": { kind: "excluded", reason: "api" },
+  "/api/v1/admin/invites/[id]/revoke": { kind: "excluded", reason: "api" },
   "/robots.txt": { kind: "excluded", reason: "machine" },
 };
 

@@ -24,7 +24,8 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test --trace off",
     "jobs:dev": "wrangler dev --config workers/jobs/wrangler.jsonc --test-scheduled",
-    "ci": "npm run lint && npm run typecheck && npm run test && npm run build"
+    "ci": "npm run lint && npm run typecheck && npm run test && npm run build",
+    "owner:grant:local": "node scripts/create-owner-grant.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.9",

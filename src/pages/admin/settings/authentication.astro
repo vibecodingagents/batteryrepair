@@ -1,0 +1,28 @@
+---
+import Private from "../../../layouts/Private.astro";
+import AuthSettings from "../../../components/react/AuthSettings";
+import { enforcePortal } from "../../../lib/http/portal";
+import { hasRole, SECURITY_ADMIN_ROLES } from "../../../domains/identity/actor";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+if (!hasRole(Astro.locals.actor!, SECURITY_ADMIN_ROLES)) {
+  return new Response("Forbidden", {
+    status: 403,
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
+}
+---
+
+<Private title="Authentication Settings" portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    › Settings › Security › Authentication
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">Authentication Settings</h1>
+  <p class="mt-1">Choose how customers sign in and access services.</p>
+  <div class="mt-6 max-w-3xl">
+    <AuthSettings client:load />
+  </div>
+</Private>

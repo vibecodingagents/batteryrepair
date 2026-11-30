@@ -165,7 +165,10 @@ npm run dev                       # http://localhost:4321
 | `npm run db:reset:local` | Wipe local Miniflare state and re-apply migrations (local only) |
 | `npm run db:generate` | Generate a reviewed migration from `src/db/schema.ts` (Drizzle generates; Wrangler applies) |
 | `npm run jobs:dev` | Run the scheduled-jobs Worker locally (`/__scheduled` test endpoint) |
+| `npm run owner:grant:local -- --email=<owner email>` | Create the one-time first-owner setup grant in the LOCAL database (doc 29) |
 
 Demo sign-in (local only): `admin@demo.batteryrepair.test`, `customer.a@demo.batteryrepair.test`, etc. — password printed by the seed script. The admin must enroll an authenticator (TOTP) on first sign-in and verify TOTP on every new session.
+
+Authentication (doc 50): customer email/password with verification link and password reset is effective locally through synthetic adapters; Google appears only when `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` are configured and approved; all OTP methods are Planned and off. Security admins manage the policy at `/admin/settings/authentication`. Locally, verification/reset emails are captured in memory and never logged or shown in a UI; to verify a locally registered account, run `npx wrangler d1 execute DB --local --command "UPDATE user SET email_verified = 1 WHERE email = '<email>'"`. First-owner setup: create the grant with `npm run owner:grant:local`, register at `/register?next=/setup`, verify, enroll the authenticator at `/mfa`, then activate at `/setup`.
 
 Adding dependencies: use `npx npm@11 install <pkg>` (npm 10.9 has an arborist bug with this dependency graph; `npm ci` works on either). Staging/production Wrangler environments are intentionally not defined until resources are approved (see `DECISIONS.md`). Never run migrations, seeds or deploys against remote resources without operator approval.

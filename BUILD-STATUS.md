@@ -2,17 +2,34 @@
 
 - **Kit version:** 4.3 (merged from `main` on 2026-11-30; Phase 0 below was built against v4.0 and remains valid — only docs changed).
 - **Selected release profile (planning target):** BANGALORE-REPAIR (doc 13 default). VENDOR-REFERRALS and STORE-CHECKOUT stay Planned behind their own gates.
-- **Current gate:** CORE-FOUNDATION — local implementation done, staging proof and the v4.3 additions listed below still open.
+- **Current gate:** AUTH-FOUNDATION — local implementation complete and tested; staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
 - **Last updated:** 2026-11-30
-- **Next step:** AUTH-FOUNDATION (doc 13 / doc 50), which replaces the retired "Gate 0A". OTP is no longer a launch requirement.
+- **Next step:** CORE-FOUNDATION remainder (doc 61 capability registry with Planned/Blocked/Ready/Enabled/Paused states), then MONETIZATION-BASELINE, then PUBLIC-CATALOGUE.
 
 ## v4.3 gate mapping
 | v4.3 gate | Status | Notes |
 |---|---|---|
 | CORE-FOUNDATION | ◐ local done | Missing from v4.3: typed capability/dependency registry with Planned/Blocked/Ready/Enabled/Paused states and per-feature stop behaviour (doc 61; current `src/lib/flags` is a precursor), configuration/readiness status, idempotency/outbox helpers beyond the tables, and isolated **staging** D1/R2 (needs approval). |
-| AUTH-FOUNDATION | Planned (next) | Doc 29 one-time `owner_setup_grants` first-owner setup + reviewed recovery; doc 50 `/admin/settings/authentication` with `auth_policy` / `auth_policy_audit` / provider readiness, desired vs effective, locked controls, recent-MFA versioned saves; customer email/password + verification link + reset (Resend adapter mocked); Google effective only when configured; guest sessions/grants; gating of `/api/auth/*` by effective policy; invite flow; tests for init races, replay, linking, bypass, revocation, guest isolation. Already done: privileged email/password + TOTP with per-session assurance. |
+| AUTH-FOUNDATION | ✅ local · ⏳ staging | See "AUTH-FOUNDATION evidence" below. Not yet: live Resend adapter, real Turnstile widget, readiness-approval operator command, remote owner-grant procedure, real Google test (no credentials), reviewed privileged recovery rehearsal (D-020). |
 | MONETIZATION-BASELINE | Planned | Docs 51–56: settings + typed policy with fake provider, all channels off, excluded-route tests. |
 | Gate 0A (OTP) | **Retired** | Doc 50 supersedes it. Email/SMS/WhatsApp OTP are now AUTH-EMAIL-OTP / AUTH-SMS-OTP / AUTH-WHATSAPP-OTP expansion gates; no MSG91/WhatsApp account is needed for launch. |
+
+## AUTH-FOUNDATION evidence (2026-11-30)
+| Requirement (doc 13 / 29 / 50) | Implementation | Test evidence |
+|---|---|---|
+| Authentication Settings: desired vs effective vs readiness, locked controls, versioned saves with reason, recent MFA, audit, history, conflict handling | `auth_policy`, `auth_policy_audit`, `auth_provider_readiness` (migrations 0002–0003); `src/domains/auth-policy/*`; `GET/PATCH /api/v1/admin/settings/authentication`, `/history`; `/admin/settings/authentication` UI | `auth-policy.test.ts` (defaults, emergency stop, seed never overwrites, locked/unknown/unimplemented/last-method/stranding rejected, stale + concurrent saves → one winner, audit append-only, rollback on failed audit/idempotency write, API: anon/customer/non-security-admin/unassured/stale-MFA/bad-origin/no-key/no-reason denied, idempotent replay, 409/422); E2E admin toggles guest checkout and sees history |
+| Gate on every Better Auth route; direct library route bypass denied | `src/lib/auth/gate.ts` | Unknown and MFA-weakening routes 404; Google routes 403 while not effective; invalid policy → new sign-ins 503 while session routes still answer; E2E `two-factor/disable` and `delete-user` 404 |
+| Customer email/password, verification link, password reset (fake sender), neutral responses | `/register`, `/verify`, `/forgot-password`, `/reset-password`, `/login` | Integration: unverified sign-in blocked, verification link activates, generic errors; E2E: neutral register for new and existing email, unverified sign-in message, neutral reset, invalid reset link |
+| Customer sign-in off does not affect privileged login; looks like bad credentials | gate `password_sign_in` | `auth-policy.test.ts` |
+| Abuse controls: Turnstile on sign-up/reset/resend, atomic HMAC-keyed rate limits | `src/lib/security/{turnstile,rate-limit}.ts` | missing/forged token → 400; 6th sign-up per IP → 429; 20 concurrent hits / limit 5 → exactly 5; no raw IP stored; Turnstile verifier checks success, hostname, action, freshness, network failure (mocked Siteverify) |
+| First-owner setup: one-time, environment/identity bound, impossible before full privileged assurance | `owner_setup_grants`, `environment_initialization`, `src/domains/identity/setup.ts`, `/setup`, `npm run owner:grant:local` | `owner-setup.test.ts`: not signed in, no TOTP, other user, wrong origin, stale MFA all refused; 3 concurrent completions → 1; second grant refused; init record immutable |
+| Privileged invites: expiry, single use, email-bound, MFA before membership | `privileged_invites`, invite APIs | duplicate pending refused; invitee can register while customer sign-up is off, stranger cannot; acceptance needs TOTP; 2 concurrent accepts → 1; other user, expired, revoked refused |
+| Mandatory privileged MFA, revocation, step-up | D-006 + upserted `session_assurance.verified_at`; `/mfa` step-up mode | `auth-mfa.test.ts` (9 tests) + step-up refresh test; MFA disable route denied |
+| Session tokens never reach page scripts | token scrubbing in `src/lib/auth/response.ts`; `revoke-session` denied | integration strip test; E2E `get-session` body contains no `token` |
+| Guest sessions/grants isolated | `guest_sessions`, `guest_resource_grants`, `src/domains/identity/guest.ts` | `guest-sessions.test.ts`: hash-only storage, other guest/resource/action/guessed token denied, expiry, revocation, rotation |
+| Account security page | `/my-account/security` (methods, sessions, sign out others, change password) | E2E |
+| Bounded cleanup job | `auth.cleanup` (migration 0004, cron `17 * * * *`) | `jobs.test.ts` |
+| OTP methods Planned and off; no MSG91/WhatsApp needed | `IMPLEMENTED` map; toggles disabled in UI; `not_implemented` on enable | `auth-policy.test.ts`, E2E (SMS switch disabled) |
 
 ## Completed with evidence
 
@@ -49,7 +66,20 @@
 - Tests: `tests/unit/*` (4 files), `tests/integration/*` (6 files + harness), `tests/e2e/foundation.spec.ts`, `tests/helpers/*`, `tests/fixtures/*`
 - Docs: `README.md` (setup section appended), `BUILD-STATUS.md`, `DECISIONS.md`
 
-## Commands run and exact pass/fail summary (2026-11-27, local container, Node 22.23.5)
+## Commands run — AUTH-FOUNDATION (2026-11-30, local container, Node 22.23.5)
+| Command | Result |
+|---|---|
+| `npm run lint` / `format:check` / `typecheck` | ✅ exit 0; typecheck 0 errors, 0 warnings |
+| `npm run test:unit` | ✅ **41 passed** |
+| `npm run test:integration` (workerd) | ✅ 9 files, **63 passed** |
+| `npx wrangler d1 migrations apply DB --local` | ✅ 0002–0004 applied |
+| `npm run build` | ✅ |
+| `CI=1 npx playwright test --trace off` | ✅ **17 passed**, 1 skipped by design |
+| `wrangler deploy --dry-run` (app / jobs) | ✅ 2,962.43 KiB / 659.64 KiB gzip; 6.22 KiB — nothing uploaded |
+| `npm audit --audit-level=high --omit=dev` | ✅ exit 0 |
+| `npm run owner:grant:local` | ✅ creates one grant; second attempt and `--remote` refused |
+
+## Commands run and exact pass/fail summary — Phase 0 (2026-11-27, local container, Node 22.23.5)
 | Command | Result |
 |---|---|
 | `rm -rf node_modules && npm ci` (npm 10.9.9) | ✅ installed |
@@ -84,7 +114,7 @@
 3. Business facts remain unverified (legal entity, branch addresses, coverage, pricing): all location fixtures are draft/demo; nothing is published.
 
 ## Feature flags (local / staging / production)
-All 23 flags are **off** in every environment (`FEATURE_FLAGS=""`). External-effect flags cannot be enabled in local/test by construction. No staging/production environments are configured.
+All 19 environment flags are **off** (`FEATURE_FLAGS=""`); external-effect flags cannot be enabled in local/test. Customer auth methods moved to the doc 50 policy: desired defaults seeded per doc 50; effective locally = email/password, verification, reset; Google off (not configured); guest booking/checkout blocked (features not built); all OTP Planned/off. No staging/production environments are configured.
 
 ## Next step
-AUTH-FOUNDATION (see gate mapping), plus the CORE-FOUNDATION capability registry from doc 61. Then MONETIZATION-BASELINE and PUBLIC-CATALOGUE (Phase 1).
+CORE-FOUNDATION remainder: doc 61 typed capability/dependency registry (Planned/Blocked/Ready/Enabled/Paused with honest reasons) and configuration/readiness status page. Then MONETIZATION-BASELINE (docs 51–56, all channels off) and PUBLIC-CATALOGUE (Phase 1). Before staging UAT: Resend adapter, Turnstile widget, readiness-approval operator command (D-020).

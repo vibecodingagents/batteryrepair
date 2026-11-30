@@ -17,6 +17,7 @@ export const PRIVATE_ROOTS = [
   "/forgot-password",
   "/reset-password",
   "/mfa",
+  "/setup",
   "/api",
 ] as const;
 
@@ -48,6 +49,7 @@ export const RESERVED_ROOT_SLUGS = new Set([
   "forgot-password",
   "reset-password",
   "mfa",
+  "setup",
   "developers",
   "blog",
   "about-us",

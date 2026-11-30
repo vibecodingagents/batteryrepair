@@ -1,0 +1,26 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../layouts/Private.astro";
+import AccountSecurity from "../../components/react/AccountSecurity";
+import { enforcePortal } from "../../lib/http/portal";
+const denied = enforcePortal(Astro, "customer");
+if (denied) return denied;
+const actor = Astro.locals.actor!;
+const { results } = await env.DB.prepare(
+  "SELECT DISTINCT provider_id FROM account WHERE user_id = ? ORDER BY provider_id",
+)
+  .bind(actor.userId)
+  .all<{ provider_id: string }>();
+---
+
+<Private title="Account security" portal="My account">
+  <h1 class="text-2xl font-bold">Account security</h1>
+  <div class="mt-6">
+    <AccountSecurity
+      client:load
+      methods={results.map((r) => r.provider_id)}
+      mfaEnabled={actor.twoFactorEnabled}
+      currentSessionId={actor.sessionId}
+    />
+  </div>
+</Private>

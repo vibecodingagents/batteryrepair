@@ -90,8 +90,13 @@ describe("D1 schema and migrations", () => {
     await expect(add("b1", null)).rejects.toThrow(/CHECK/i);
   });
 
-  it("seeds the heartbeat job registry row only", async () => {
-    const { results } = await env.DB.prepare("SELECT job_key, enabled FROM job_registry").all();
-    expect(results).toEqual([{ job_key: "system.heartbeat", enabled: 1 }]);
+  it("seeds only the registered job rows", async () => {
+    const { results } = await env.DB.prepare(
+      "SELECT job_key, enabled FROM job_registry ORDER BY job_key",
+    ).all();
+    expect(results).toEqual([
+      { job_key: "auth.cleanup", enabled: 1 },
+      { job_key: "system.heartbeat", enabled: 1 },
+    ]);
   });
 });

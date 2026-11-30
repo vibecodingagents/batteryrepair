@@ -27,6 +27,16 @@ export default function LoginForm({ returnTo }: Props) {
       window.location.assign(returnTo);
       return;
     }
+    if (
+      res.status === 403 &&
+      (res.data as { code?: string } | null)?.code === "EMAIL_NOT_VERIFIED"
+    ) {
+      setError(
+        "Please verify your email first. Check your inbox, or request a new link on the verification page.",
+      );
+      setBusy(false);
+      return;
+    }
     // Generic message: never reveal whether the account exists (anti-enumeration).
     setError(
       res.status === 429

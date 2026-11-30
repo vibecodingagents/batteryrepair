@@ -1,0 +1,32 @@
+---
+import Private from "../layouts/Private.astro";
+import { ResendVerificationForm } from "../components/react/AccountForms";
+import { turnstileModeFor } from "../lib/http/turnstile-mode";
+import { safeReturnPath } from "../lib/security/paths";
+// Better Auth redirects here after the link is opened: ?error=... on failure.
+const error = Astro.url.searchParams.get("error");
+const next = safeReturnPath(Astro.url.searchParams.get("next"), "/my-account");
+const arrivedFromLink = Astro.url.searchParams.has("next") && !error;
+---
+
+<Private title="Verify your email">
+  <h1 class="text-2xl font-bold">Verify your email</h1>
+  <div class="mt-4 max-w-sm space-y-4">
+    {error && (
+      <p role="alert" class="text-danger">
+        This verification link is invalid or has expired. Request a new one below.
+      </p>
+    )}
+    {arrivedFromLink && (
+      <p role="status">
+        If you just opened your verification link, your email is now verified.{" "}
+        <a class="text-brand underline" href={`/login?returnTo=${encodeURIComponent(next)}`}>
+          Sign in to continue
+        </a>
+        .
+      </p>
+    )}
+    <p>Didn't get the link, or it expired? Enter your email to receive a new one.</p>
+    <ResendVerificationForm client:load turnstile={turnstileModeFor(Astro.locals.config)} />
+  </div>
+</Private>

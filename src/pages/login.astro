@@ -1,8 +1,12 @@
 ---
 import Private from "../layouts/Private.astro";
 import LoginForm from "../components/react/LoginForm";
+import { GoogleButton } from "../components/react/AccountForms";
 import { safeReturnPath } from "../lib/security/paths";
+import { pageCapabilities } from "../lib/http/policy";
 const returnTo = safeReturnPath(Astro.url.searchParams.get("returnTo"), "/my-account");
+const caps = await pageCapabilities(Astro.locals.config);
+const googleError = Astro.url.searchParams.get("error") === "google";
 ---
 
 <Private title="Sign in">
@@ -10,7 +14,34 @@ const returnTo = safeReturnPath(Astro.url.searchParams.get("returnTo"), "/my-acc
   <p class="mt-2 text-sm">
     Staff, admin and vendor accounts are invite-only and require an authenticator app.
   </p>
-  <div class="mt-6 max-w-sm">
+  <div class="mt-6 max-w-sm space-y-6">
+    {googleError && (
+      <p role="alert" class="text-danger">
+        Google sign-in did not complete. Try again or use your email and password.
+      </p>
+    )}
+    {caps.google && <GoogleButton client:load returnTo={returnTo} />}
     <LoginForm client:load returnTo={returnTo} />
+    <ul class="space-y-1 text-sm">
+      {caps.passwordReset && (
+        <li>
+          <a class="text-brand underline" href="/forgot-password">
+            Forgot your password?
+          </a>
+        </li>
+      )}
+      {caps.emailPassword && (
+        <li>
+          <a class="text-brand underline" href="/register">
+            Create a customer account
+          </a>
+        </li>
+      )}
+      <li>
+        <a class="text-brand underline" href="/verify">
+          Need a new verification link?
+        </a>
+      </li>
+    </ul>
   </div>
 </Private>

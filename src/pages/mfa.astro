@@ -2,6 +2,7 @@
 import Private from "../layouts/Private.astro";
 import MfaFlow from "../components/react/MfaFlow";
 import { safeReturnPath } from "../lib/security/paths";
+import { hasRecentMfa } from "../domains/identity/actor";
 const returnTo = safeReturnPath(Astro.url.searchParams.get("returnTo"), "/admin");
 const actor = Astro.locals.actor;
 // mode: "challenge" when a sign-in is pending second factor (no session yet),
@@ -10,9 +11,11 @@ const mode = !actor
   ? "challenge"
   : !actor.twoFactorEnabled
     ? "enroll"
-    : actor.mfaAssured
-      ? "done"
-      : "reauth";
+    : !actor.mfaAssured
+      ? "reauth"
+      : !hasRecentMfa(actor)
+        ? "stepup"
+        : "done";
 ---
 
 <Private title="Two-factor authentication">

@@ -1,0 +1,30 @@
+---
+import Private from "../layouts/Private.astro";
+import { RegisterForm } from "../components/react/AccountForms";
+import { pageCapabilities } from "../lib/http/policy";
+import { turnstileModeFor } from "../lib/http/turnstile-mode";
+import { safeReturnPath } from "../lib/security/paths";
+const caps = await pageCapabilities(Astro.locals.config);
+const next = safeReturnPath(Astro.url.searchParams.get("next"), "/my-account");
+---
+
+<Private title="Create account">
+  <h1 class="text-2xl font-bold">Create an account</h1>
+  <p class="mt-2 text-sm">
+    You can book a repair without an account once booking opens. An account lets you track your
+    requests.
+  </p>
+  <div class="mt-6 max-w-sm">
+    {caps.emailPassword || next === "/setup" ? (
+      <RegisterForm client:load turnstile={turnstileModeFor(Astro.locals.config)} next={next} />
+    ) : (
+      <p role="status">Account registration is not available right now.</p>
+    )}
+    <p class="mt-4 text-sm">
+      Already registered?{" "}
+      <a class="text-brand underline" href="/login">
+        Sign in
+      </a>
+    </p>
+  </div>
+</Private>

@@ -117,6 +117,24 @@ test("admin must enroll TOTP, then needs TOTP on every new sign-in; private page
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Admin dashboard");
   expect(hits).toEqual([]);
+  // Authentication Settings (doc 50): security admin with fresh TOTP.
+  await page.goto("/admin/settings/authentication");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Authentication Settings");
+  await expect(page.getByRole("heading", { name: "Future OTP" })).toBeVisible();
+  await expect(page.getByRole("switch", { name: /Mobile SMS OTP|Off/ }).first()).toBeVisible();
+  const sms = page.locator("li", { hasText: "Mobile SMS OTP" }).getByRole("switch");
+  await expect(sms).toBeDisabled();
+  await expect(page.locator("li", { hasText: "Authenticator app MFA" })).toContainText(
+    "Required (locked on)",
+  );
+  const guestCheckout = page.locator("li", { hasText: "Guest checkout" }).getByRole("switch");
+  await guestCheckout.uncheck();
+  await page.getByLabel("Reason for change").fill("Checkout gate not passed yet");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText(/Saved\. Policy version 2/)).toBeVisible();
+  await page.getByRole("button", { name: "View change history" }).click();
+  await expect(page.getByText(/auth_guest_checkout: true → false/)).toBeVisible();
+  expect(hits).toEqual([]);
 
   // New browser context: password alone is not enough.
   const ctx = await browser.newContext();
@@ -136,4 +154,77 @@ test("admin must enroll TOTP, then needs TOTP on every new sign-in; private page
   const after = await p2.request.get("/admin", { maxRedirects: 0 });
   expect(after.status()).toBe(303);
   await ctx.close();
+});
+
+test("auth pages: neutral register/reset, honest method availability, gated library routes", async ({
+  page,
+  request,
+}, testInfo) => {
+  const caps = await (await request.get("/api/v1/auth/capabilities")).json();
+  expect(caps).toMatchObject({
+    emailPassword: true,
+    google: false,
+    guestBooking: false,
+    guestCheckout: false,
+  });
+  expect((await request.post("/api/auth/two-factor/disable", { data: {} })).status()).toBe(404);
+  expect((await request.post("/api/auth/delete-user", { data: {} })).status()).toBe(404);
+
+  await page.goto("/login");
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Create a customer account" })).toBeVisible();
+
+  const email = `new-${testInfo.project.name}-${Date.now()}@demo.batteryrepair.test`;
+  await page.goto("/register");
+  await page.getByLabel("Full name").fill("Synthetic Tester");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("synthetic-password-123");
+  await page.getByLabel("Confirm password").fill("synthetic-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText(/If this email can be registered/)).toBeVisible();
+
+  // Existing account gets the same neutral message.
+  await page.goto("/register");
+  await page.getByLabel("Full name").fill("Someone");
+  await page.getByLabel("Email").fill("customer.a@demo.batteryrepair.test");
+  await page.getByLabel("Password", { exact: true }).fill("synthetic-password-123");
+  await page.getByLabel("Confirm password").fill("synthetic-password-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByText(/If this email can be registered/)).toBeVisible();
+
+  // Unverified account cannot sign in.
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill("synthetic-password-123");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText(/verify your email first/i)).toBeVisible();
+
+  await page.goto("/forgot-password");
+  await page.getByLabel("Email").fill("nobody@demo.batteryrepair.test");
+  await page.getByRole("button", { name: "Send reset link" }).click();
+  await expect(page.getByText(/If an account exists for this email/)).toBeVisible();
+
+  const reset = await page.goto("/reset-password");
+  expect(reset?.headers()["cache-control"]).toBe("private, no-store");
+  await expect(page.getByText(/invalid or has expired/)).toBeVisible();
+});
+
+test("customer security page lists sessions and signs out other devices; setup requires sign-in", async ({
+  page,
+  request,
+}) => {
+  const anon = await request.get("/setup", { maxRedirects: 0 });
+  expect(anon.status()).toBe(303);
+  await page.goto("/login?returnTo=/my-account/security");
+  await page.getByLabel("Email").fill("customer.b@demo.batteryrepair.test");
+  await page.getByLabel("Password").fill(DEMO_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/my-account\/security$/);
+  await expect(page.getByText("This device")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out other devices" }).click();
+  await expect(page.getByText("Signed out of all other devices.")).toBeVisible();
+  const session = await page.request.get("/api/auth/get-session");
+  expect(JSON.stringify(await session.json())).not.toMatch(/"token"/);
+  await page.goto("/setup");
+  await expect(page.getByText("There are no pending invitations")).toBeVisible();
 });

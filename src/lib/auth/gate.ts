@@ -86,7 +86,8 @@ const RULES: Record<string, Rule> = {
   "/get-session": { kind: "allow" },
   "/sign-out": { kind: "allow" },
   "/list-sessions": { kind: "allow" },
-  "/revoke-session": { kind: "allow" },
+  // Token-addressed revocation would require exposing other sessions' tokens.
+  "/revoke-session": { kind: "deny" },
   "/revoke-sessions": { kind: "allow" },
   "/revoke-other-sessions": { kind: "allow" },
   "/list-accounts": { kind: "allow" },

@@ -6,6 +6,7 @@
  */
 import { acquireLease, finishLease } from "../../src/domains/jobs/lease";
 import { createLogger } from "../../src/lib/logging";
+import { purgeExpiredBuckets } from "../../src/lib/security/rate-limit";
 
 export interface JobsEnv {
   DB: D1Database;
@@ -17,10 +18,22 @@ type Task = (env: JobsEnv) => Promise<number>;
 const TASKS: Record<string, Task> = {
   /** Smoke task: proves cron → D1 lease → bounded work → fenced finish. */
   "system.heartbeat": async () => 0,
+  /** Bounded: at most 500 buckets and 500 guest sessions per run. */
+  "auth.cleanup": async (env) => {
+    const now = Date.now();
+    const buckets = await purgeExpiredBuckets(env.DB, now, 500);
+    const guests = await env.DB.prepare(
+      "DELETE FROM guest_sessions WHERE rowid IN (SELECT rowid FROM guest_sessions WHERE expires_at <= ? LIMIT 500)",
+    )
+      .bind(now - 24 * 3600_000)
+      .run();
+    return buckets + guests.meta.changes;
+  },
 };
 
 const CRON_TO_JOBS: Record<string, string[]> = {
   "*/5 * * * *": ["system.heartbeat"],
+  "17 * * * *": ["auth.cleanup"],
 };
 
 export async function runScheduled(

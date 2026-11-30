@@ -29,6 +29,13 @@
       "when": 1796059317530,
       "tag": "0003_auth_policy_seed",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796060113522,
+      "tag": "0004_auth_cleanup_job",
+      "breakpoints": true
     }
   ]
 }

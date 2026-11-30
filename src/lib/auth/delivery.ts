@@ -5,7 +5,7 @@
  * memory within the same isolate.
  */
 export interface AuthMessage {
-  kind: "verify_email" | "reset_password";
+  kind: "verify_email" | "reset_password" | "privileged_invite";
   to: string;
   url: string;
 }

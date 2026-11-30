@@ -76,6 +76,25 @@ describe("scheduled worker leases (doc 26)", () => {
     expect(row).toEqual({ cursor: "cursor-2" });
   });
 
+  it("auth cleanup purges only expired buckets and guest sessions", async () => {
+    const now = Date.now();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO auth_rate_buckets VALUES ('old', 0, 1, 1), ('live', ?, 1, ?)",
+      ).bind(now, now + 60_000),
+      env.DB.prepare(
+        "INSERT INTO guest_sessions (id, token_hash, created_at, expires_at) VALUES ('g-old', 'h-old', 0, 1), ('g-live', 'h-live', ?, ?)",
+      ).bind(now, now + 60_000),
+    ]);
+    expect(await runScheduled("17 * * * *", env, "w")).toEqual([
+      { jobKey: "auth.cleanup", status: "succeeded" },
+    ]);
+    const buckets = await env.DB.prepare("SELECT scope_key_hash FROM auth_rate_buckets").all();
+    expect(buckets.results).toEqual([{ scope_key_hash: "live" }]);
+    const guests = await env.DB.prepare("SELECT id FROM guest_sessions").all();
+    expect(guests.results).toEqual([{ id: "g-live" }]);
+  });
+
   it("disabled jobs never acquire a lease", async () => {
     await env.DB.prepare("UPDATE job_registry SET enabled = 0").run();
     expect(

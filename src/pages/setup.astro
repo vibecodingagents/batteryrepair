@@ -1,0 +1,44 @@
+---
+import Private from "../layouts/Private.astro";
+import SetupFlow from "../components/react/SetupFlow";
+import { hasRecentMfa } from "../domains/identity/actor";
+const actor = Astro.locals.actor;
+if (!actor) return Astro.redirect("/login?returnTo=%2Fsetup", 303);
+const steps = [
+  { label: "Email verified", done: actor.emailVerified, href: "/verify" },
+  {
+    label: "Authenticator app set up",
+    done: actor.twoFactorEnabled,
+    href: "/mfa?returnTo=%2Fsetup",
+  },
+  {
+    label: "Authenticator confirmed in the last 10 minutes",
+    done: hasRecentMfa(actor),
+    href: "/mfa?returnTo=%2Fsetup",
+  },
+];
+const ready = steps.every((s) => s.done);
+---
+
+<Private title="Account setup">
+  <h1 class="text-2xl font-bold">Staff and owner access setup</h1>
+  <p class="mt-2 max-w-2xl">
+    Invitations are tied to your verified email address. Before access is activated you must verify
+    your email and confirm an authenticator app code.
+  </p>
+  <ol class="mt-4 space-y-2">
+    {steps.map((s) => (
+      <li>
+        <span class="font-semibold">{s.done ? "Done" : "To do"}:</span> {s.label}
+        {!s.done && (
+          <a class="ml-2 text-brand underline" href={s.href}>
+            Do this now
+          </a>
+        )}
+      </li>
+    ))}
+  </ol>
+  <div class="mt-6 max-w-xl">
+    <SetupFlow client:load ready={ready} />
+  </div>
+</Private>

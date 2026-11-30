@@ -6,7 +6,7 @@
   "main": "./index.ts",
   "compatibility_date": "2026-11-20",
   "compatibility_flags": ["nodejs_compat"],
-  "triggers": { "crons": ["*/5 * * * *"] },
+  "triggers": { "crons": ["*/5 * * * *", "17 * * * *"] },
   "vars": { "APP_ENV": "local" },
   "d1_databases": [
     {
