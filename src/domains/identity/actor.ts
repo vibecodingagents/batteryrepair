@@ -14,6 +14,8 @@ export interface Actor {
   memberships: Membership[];
   /** True only when this exact session completed TOTP verification. */
   mfaAssured: boolean;
+  /** When this session last completed TOTP (epoch ms), for recent-MFA checks. */
+  mfaVerifiedAt: number | null;
   twoFactorEnabled: boolean;
 }
 
@@ -23,4 +25,14 @@ export const VENDOR_ROLES: readonly Role[] = ["vendor_owner", "vendor_agent"];
 
 export function hasRole(actor: Actor, roles: readonly Role[]): boolean {
   return actor.memberships.some((m) => roles.includes(m.role));
+}
+
+/** Security administrators (doc 50 auth.settings.*). Explicitly designated: super_admin only. */
+export const SECURITY_ADMIN_ROLES: readonly Role[] = ["super_admin"];
+export const RECENT_MFA_MS = 10 * 60_000;
+
+export function hasRecentMfa(actor: Actor, now = Date.now()): boolean {
+  return (
+    actor.mfaAssured && actor.mfaVerifiedAt !== null && now - actor.mfaVerifiedAt <= RECENT_MFA_MS
+  );
 }

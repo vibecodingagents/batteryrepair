@@ -18,7 +18,7 @@ export async function resolveActor(
       .bind(session.userId),
     db
       .prepare(
-        "SELECT 1 AS ok FROM session_assurance WHERE session_id = ? AND user_id = ? AND method = 'totp'",
+        "SELECT verified_at FROM session_assurance WHERE session_id = ? AND user_id = ? AND method = 'totp'",
       )
       .bind(session.sessionId, session.userId),
   ]);
@@ -34,6 +34,8 @@ export async function resolveActor(
     profileStatus: profile?.status ?? "missing",
     memberships,
     mfaAssured: (assuranceRes?.results.length ?? 0) > 0,
+    mfaVerifiedAt:
+      (assuranceRes?.results[0] as { verified_at: number } | undefined)?.verified_at ?? null,
   };
 }
 

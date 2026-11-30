@@ -1,5 +1,7 @@
 import { env } from "cloudflare:test";
 import { getAuth } from "../../src/lib/auth";
+import { handleAuthRequest } from "../../src/lib/auth/gate";
+import { FAKE_TURNSTILE_TOKEN } from "../../src/lib/security/turnstile";
 import { parseServerConfig } from "../../src/lib/env";
 
 export const ORIGIN = "http://localhost:4321";
@@ -15,6 +17,9 @@ export function testAuth() {
 /** Minimal cookie jar + JSON client against the Better Auth handler in workerd. */
 export class AuthClient {
   private cookies = new Map<string, string>();
+  /** Each client looks like a distinct network origin for rate limiting. */
+  readonly ip = `203.0.113.${Math.floor(Math.random() * 250) + 1}`;
+  turnstileToken: string | null = FAKE_TURNSTILE_TOKEN;
 
   cookieHeader(): string {
     return [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ");
@@ -36,16 +41,20 @@ export class AuthClient {
     path: string,
     body: unknown,
   ): Promise<{ status: number; data: T; res: Response }> {
-    const res = await testAuth().handler(
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+      origin: ORIGIN,
+      cookie: this.cookieHeader(),
+      "cf-connecting-ip": this.ip,
+    };
+    if (this.turnstileToken) headers["x-turnstile-token"] = this.turnstileToken;
+    const res = await handleAuthRequest(
       new Request(`${ORIGIN}/api/auth${path}`, {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-          origin: ORIGIN,
-          cookie: this.cookieHeader(),
-        },
+        headers,
         body: JSON.stringify(body),
       }),
+      { db: env.DB, config: testConfig() },
     );
     this.store(res);
     const text = await res.clone().text();
@@ -53,10 +62,11 @@ export class AuthClient {
   }
 
   async get<T = Record<string, unknown>>(path: string): Promise<{ status: number; data: T }> {
-    const res = await testAuth().handler(
+    const res = await handleAuthRequest(
       new Request(`${ORIGIN}/api/auth${path}`, {
-        headers: { origin: ORIGIN, cookie: this.cookieHeader() },
+        headers: { origin: ORIGIN, cookie: this.cookieHeader(), "cf-connecting-ip": this.ip },
       }),
+      { db: env.DB, config: testConfig() },
     );
     this.store(res);
     const text = await res.text();

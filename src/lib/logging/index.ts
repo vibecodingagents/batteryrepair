@@ -40,7 +40,9 @@ export interface Logger {
   error(event: string, fields?: LogFields): void;
 }
 
-export function createLogger(base: { requestId?: string; component?: string } = {}): Logger {
+export function createLogger(
+  base: { requestId?: string | undefined; component?: string } = {},
+): Logger {
   const emit = (level: LogLevel, event: string, fields?: LogFields) => {
     const line = JSON.stringify({
       level,

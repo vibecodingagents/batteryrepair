@@ -539,3 +539,208 @@ export const analyticsSyncRuns = sqliteTable(
     ),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// AUTH-FOUNDATION (docs 29, 50). Policy is desired state; effective state is
+// computed server-side from desired AND implemented AND readiness AND release.
+// ---------------------------------------------------------------------------
+export const authPolicy = sqliteTable(
+  "auth_policy",
+  {
+    id: text("id").primaryKey(),
+    schemaVersion: integer("schema_version").notNull(),
+    version: integer("version").notNull(),
+    /** Strictly validated JSON of allowlisted desired flags. Never secrets. */
+    flagsJson: text("flags_json").notNull(),
+    updatedBy: text("updated_by"),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [
+    check("auth_policy_singleton_ck", sql`${t.id} = 'singleton'`),
+    check("auth_policy_version_ck", sql`${t.version} >= 1`),
+  ],
+);
+
+export const authPolicyAudit = sqliteTable(
+  "auth_policy_audit",
+  {
+    id: text("id").primaryKey(),
+    version: integer("version").notNull().unique(),
+    actorId: text("actor_id"),
+    reason: text("reason").notNull(),
+    beforeJson: text("before_json").notNull(),
+    afterJson: text("after_json").notNull(),
+    occurredAt: integer("occurred_at").notNull(),
+    requestId: text("request_id"),
+  },
+  (t) => [index("auth_policy_audit_occurred_idx").on(t.occurredAt)],
+);
+
+export const authProviderReadiness = sqliteTable(
+  "auth_provider_readiness",
+  {
+    provider: text("provider", { enum: ["email_sender", "google", "turnstile"] }).primaryKey(),
+    implementationVersion: text("implementation_version").notNull(),
+    /** Non-secret fingerprint of config refs; any change invalidates approval. */
+    configFingerprint: text("config_fingerprint").notNull(),
+    status: text("status", { enum: ["ready", "needs_review", "error"] }).notNull(),
+    checkedAt: integer("checked_at").notNull(),
+    approvedBy: text("approved_by"),
+    approvedAt: integer("approved_at"),
+    approvalExpiry: integer("approval_expiry"),
+    failureCategory: text("failure_category"),
+  },
+  (t) => [
+    check(
+      "auth_provider_readiness_provider_ck",
+      sql`${t.provider} in ('email_sender','google','turnstile')`,
+    ),
+    check(
+      "auth_provider_readiness_status_ck",
+      sql`${t.status} in ('ready','needs_review','error')`,
+    ),
+  ],
+);
+
+/** Atomic fixed-window abuse counters. Keys are HMACs; never raw IP/email. */
+export const authRateBuckets = sqliteTable(
+  "auth_rate_buckets",
+  {
+    scopeKeyHash: text("scope_key_hash").notNull(),
+    windowStart: integer("window_start").notNull(),
+    count: integer("count").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("auth_rate_buckets_pk").on(t.scopeKeyHash, t.windowStart),
+    index("auth_rate_buckets_expires_idx").on(t.expiresAt),
+    check("auth_rate_buckets_count_ck", sql`${t.count} >= 1`),
+  ],
+);
+
+/** One-time, environment-bound first-owner setup grant (doc 29). */
+export const ownerSetupGrants = sqliteTable(
+  "owner_setup_grants",
+  {
+    id: text("id").primaryKey(),
+    targetEmail: text("target_email").notNull(),
+    environmentOrigin: text("environment_origin").notNull(),
+    purpose: text("purpose", { enum: ["first_owner"] }).notNull(),
+    status: text("status", { enum: ["pending", "consumed", "expired", "revoked"] }).notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    createdAt: integer("created_at").notNull(),
+    createdByRef: text("created_by_ref").notNull(),
+    consumedAt: integer("consumed_at"),
+    consumedUserId: text("consumed_user_id").references(() => user.id),
+  },
+  (t) => [
+    index("owner_setup_grants_email_idx").on(t.targetEmail, t.status),
+    check("owner_setup_grants_purpose_ck", sql`${t.purpose} in ('first_owner')`),
+    check(
+      "owner_setup_grants_status_ck",
+      sql`${t.status} in ('pending','consumed','expired','revoked')`,
+    ),
+    check(
+      "owner_setup_grants_consumed_ck",
+      sql`(${t.status} = 'consumed') = (${t.consumedAt} is not null and ${t.consumedUserId} is not null)`,
+    ),
+  ],
+);
+
+/** Immutable environment initialization record: at most one, ever. */
+export const environmentInitialization = sqliteTable(
+  "environment_initialization",
+  {
+    id: text("id").primaryKey(),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => user.id),
+    grantId: text("grant_id")
+      .notNull()
+      .unique()
+      .references(() => ownerSetupGrants.id),
+    completedAt: integer("completed_at").notNull(),
+  },
+  (t) => [check("environment_initialization_singleton_ck", sql`${t.id} = 'singleton'`)],
+);
+
+/** Invitation to a privileged role, bound to a verified email (doc 29). */
+export const privilegedInvites = sqliteTable(
+  "privileged_invites",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull(),
+    role: text("role", { enum: ["admin", "staff", "technician"] }).notNull(),
+    branchScope: text("branch_scope").notNull().default(""),
+    branchId: text("branch_id").references(() => branches.id),
+    status: text("status", { enum: ["pending", "consumed", "expired", "revoked"] }).notNull(),
+    invitedBy: text("invited_by")
+      .notNull()
+      .references(() => user.id),
+    expiresAt: integer("expires_at").notNull(),
+    createdAt: integer("created_at").notNull(),
+    consumedAt: integer("consumed_at"),
+    consumedUserId: text("consumed_user_id").references(() => user.id),
+  },
+  (t) => [
+    index("privileged_invites_email_idx").on(t.email, t.status),
+    uniqueIndex("privileged_invites_one_pending_uq")
+      .on(t.email, t.role, t.branchScope)
+      .where(sql`${t.status} = 'pending'`),
+    check("privileged_invites_role_ck", sql`${t.role} in ('admin','staff','technician')`),
+    check(
+      "privileged_invites_status_ck",
+      sql`${t.status} in ('pending','consumed','expired','revoked')`,
+    ),
+    check(
+      "privileged_invites_scope_ck",
+      sql`(${t.branchId} is null and ${t.branchScope} = '') or (${t.branchId} is not null and ${t.branchScope} = ${t.branchId})`,
+    ),
+  ],
+);
+
+/** Scoped guest session (doc 50 §6). Not an authenticated user. */
+export const guestSessions = sqliteTable(
+  "guest_sessions",
+  {
+    id: text("id").primaryKey(),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdAt: integer("created_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    revokedAt: integer("revoked_at"),
+  },
+  (t) => [index("guest_sessions_expires_idx").on(t.expiresAt)],
+);
+
+export const GUEST_RESOURCE_TYPES = ["booking", "cart", "order"] as const;
+export const GUEST_ACTIONS = ["view_confirmation", "update_cart", "create_payment"] as const;
+
+export const guestResourceGrants = sqliteTable(
+  "guest_resource_grants",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => guestSessions.id, { onDelete: "cascade" }),
+    resourceType: text("resource_type", { enum: GUEST_RESOURCE_TYPES }).notNull(),
+    resourceId: text("resource_id").notNull(),
+    permittedAction: text("permitted_action", { enum: GUEST_ACTIONS }).notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    revokedAt: integer("revoked_at"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("guest_resource_grants_scope_uq").on(
+      t.sessionId,
+      t.resourceType,
+      t.resourceId,
+      t.permittedAction,
+    ),
+    index("guest_resource_grants_expires_idx").on(t.expiresAt),
+    check("guest_resource_grants_type_ck", sql`${t.resourceType} in ('booking','cart','order')`),
+    check(
+      "guest_resource_grants_action_ck",
+      sql`${t.permittedAction} in ('view_confirmation','update_cart','create_payment')`,
+    ),
+  ],
+);

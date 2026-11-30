@@ -15,6 +15,20 @@
       "when": 1795803906277,
       "tag": "0001_append_only_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796059308523,
+      "tag": "0002_auth_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796059317530,
+      "tag": "0003_auth_policy_seed",
+      "breakpoints": true
     }
   ]
 }

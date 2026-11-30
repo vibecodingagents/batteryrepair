@@ -20,7 +20,41 @@ const rawSchema = z.object({
     .regex(/^GTM-[A-Z0-9]{4,12}$/)
     .optional()
     .or(z.literal("").transform(() => undefined)),
+  // Optional provider configuration (secrets via `wrangler secret`, never vars).
+  GOOGLE_CLIENT_ID: z
+    .string()
+    .min(10)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  GOOGLE_CLIENT_SECRET: z
+    .string()
+    .min(10)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  RESEND_API_KEY: z
+    .string()
+    .min(10)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  TURNSTILE_SECRET_KEY: z
+    .string()
+    .min(10)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  PUBLIC_TURNSTILE_SITE_KEY: z
+    .string()
+    .min(10)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  /** Environment emergency stop: comma list of auth methods forced off. */
+  AUTH_DISABLED_METHODS: z.string().optional().default(""),
 });
+
+export interface ProviderConfig {
+  google: { clientId: string; clientSecret: string } | null;
+  resendConfigured: boolean;
+  turnstile: { secretKey: string; siteKey: string } | null;
+}
 
 export interface ServerConfig {
   appEnv: AppEnv;
@@ -29,6 +63,9 @@ export interface ServerConfig {
   authSecret: string;
   flags: FeatureFlagSet;
   publicGtmId: string | undefined;
+  providers: ProviderConfig;
+  /** Auth methods forced off by the environment emergency stop. */
+  authDisabledMethods: ReadonlySet<string>;
   /** Only production may be indexed; every other environment is noindex. */
   indexable: boolean;
 }
@@ -72,6 +109,12 @@ export function parseServerConfig(env: Record<string, unknown>): ServerConfig {
     issues.push(`FEATURE_FLAGS: ${(err as Error).message}`);
     flags = parseFeatureFlags("", raw.APP_ENV);
   }
+  if (!!raw.GOOGLE_CLIENT_ID !== !!raw.GOOGLE_CLIENT_SECRET) {
+    issues.push("GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET: both or neither must be set");
+  }
+  if (!!raw.TURNSTILE_SECRET_KEY !== !!raw.PUBLIC_TURNSTILE_SITE_KEY) {
+    issues.push("TURNSTILE_SECRET_KEY/PUBLIC_TURNSTILE_SITE_KEY: both or neither must be set");
+  }
   if (issues.length > 0) throw new ConfigError(issues);
   return {
     appEnv: raw.APP_ENV,
@@ -80,6 +123,22 @@ export function parseServerConfig(env: Record<string, unknown>): ServerConfig {
     authSecret: raw.BETTER_AUTH_SECRET,
     flags,
     publicGtmId: raw.PUBLIC_GTM_ID,
+    providers: {
+      google:
+        raw.GOOGLE_CLIENT_ID && raw.GOOGLE_CLIENT_SECRET
+          ? { clientId: raw.GOOGLE_CLIENT_ID, clientSecret: raw.GOOGLE_CLIENT_SECRET }
+          : null,
+      resendConfigured: !!raw.RESEND_API_KEY,
+      turnstile:
+        raw.TURNSTILE_SECRET_KEY && raw.PUBLIC_TURNSTILE_SITE_KEY
+          ? { secretKey: raw.TURNSTILE_SECRET_KEY, siteKey: raw.PUBLIC_TURNSTILE_SITE_KEY }
+          : null,
+    },
+    authDisabledMethods: new Set(
+      raw.AUTH_DISABLED_METHODS.split(",")
+        .map((m) => m.trim())
+        .filter(Boolean),
+    ),
     indexable: raw.APP_ENV === "production",
   };
 }

@@ -38,8 +38,9 @@ function buildAuth({ db, config, delivery = localCaptureAdapter }: AuthDeps) {
       requireEmailVerification: true,
       minPasswordLength: 12,
       maxPasswordLength: 128,
-      // Self-signup grants no role. UI exposure is gated by `customer_signup`.
-      disableSignUp: !config.flags.customer_signup && config.appEnv !== "test",
+      // Self-signup grants no role. Availability is enforced per request by
+      // the doc 50 policy gate (src/lib/auth/gate.ts), not by this static flag.
+      disableSignUp: false,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
         await delivery.send({ kind: "reset_password", to: user.email, url });
@@ -51,6 +52,22 @@ function buildAuth({ db, config, delivery = localCaptureAdapter }: AuthDeps) {
       sendVerificationEmail: async ({ user, url }) => {
         await delivery.send({ kind: "verify_email", to: user.email, url });
       },
+    },
+    // Google is registered only when credentials exist; whether it is usable
+    // is decided by the policy gate (desired + readiness + approval).
+    socialProviders: config.providers.google
+      ? {
+          google: {
+            clientId: config.providers.google.clientId,
+            clientSecret: config.providers.google.clientSecret,
+            prompt: "select_account",
+          },
+        }
+      : {},
+    account: {
+      // No silent merge of a Google identity into an existing account; linking
+      // requires an authenticated session (link-social) — doc 29/50.
+      accountLinking: { enabled: true, disableImplicitLinking: true, allowDifferentEmails: false },
     },
     session: {
       expiresIn: 60 * 60 * 24 * 7,
@@ -96,11 +113,12 @@ function buildAuth({ db, config, delivery = localCaptureAdapter }: AuthDeps) {
         const returned = ctx.context.returned;
         if (returned instanceof Error) return;
         if (returned instanceof Response && !returned.ok) return;
-        const fresh = ctx.context.newSession;
+        // Sign-in challenge → new session; step-up on an existing session → current session.
+        const fresh = ctx.context.newSession ?? ctx.context.session;
         if (!fresh) return;
         await db
           .prepare(
-            "INSERT INTO session_assurance (session_id, user_id, method, verified_at) VALUES (?, ?, 'totp', ?) ON CONFLICT(session_id) DO NOTHING",
+            "INSERT INTO session_assurance (session_id, user_id, method, verified_at) VALUES (?, ?, 'totp', ?) ON CONFLICT(session_id) DO UPDATE SET verified_at = excluded.verified_at WHERE session_assurance.user_id = excluded.user_id",
           )
           .bind(fresh.session.id, fresh.user.id, Date.now())
           .run();

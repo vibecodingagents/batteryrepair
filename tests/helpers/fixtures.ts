@@ -23,6 +23,7 @@ export function actor(userId: string, opts: Partial<Actor> & { roles?: Role[] } 
     emailVerified: true,
     twoFactorEnabled: opts.twoFactorEnabled ?? false,
     mfaAssured: opts.mfaAssured ?? false,
+    mfaVerifiedAt: opts.mfaVerifiedAt ?? (opts.mfaAssured ? Date.now() : null),
     profileStatus: opts.profileStatus ?? "active",
     memberships: (opts.roles ?? []).map((role) => ({ role, branchId: null })),
   };

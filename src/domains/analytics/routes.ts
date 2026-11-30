@@ -19,6 +19,9 @@ export const ROUTE_REGISTRY: Record<string, RouteTracking> = {
   "/api/auth/[...all]": { kind: "excluded", reason: "api" },
   "/api/v1/health": { kind: "excluded", reason: "api" },
   "/api/v1/files/[id]": { kind: "excluded", reason: "api" },
+  "/api/v1/auth/capabilities": { kind: "excluded", reason: "api" },
+  "/api/v1/admin/settings/authentication": { kind: "excluded", reason: "api" },
+  "/api/v1/admin/settings/authentication/history": { kind: "excluded", reason: "api" },
   "/robots.txt": { kind: "excluded", reason: "machine" },
 };
 
