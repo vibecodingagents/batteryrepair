@@ -1,0 +1,110 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import { CatalogueAdminError, loadPermissions } from "../../../domains/catalogue/admin";
+import {
+  commitModelImport,
+  MODEL_HEADERS,
+  previewModelImport,
+  type PreviewRow,
+} from "../../../domains/catalogue/import";
+import { enforcePortal } from "../../../lib/http/portal";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+const perms = await loadPermissions(env.DB, Astro.locals.actor!.userId);
+if (!perms.has("catalogue.edit")) return new Response("Forbidden", { status: 403 });
+
+let csv = "";
+let result: {
+  rows: PreviewRow[];
+  counts: { create: number; skip: number; error: number };
+  alreadyCommitted: boolean;
+} | null = null;
+let committed: { create: number; skip: number } | null = null;
+let error: string | null = null;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  csv = String(form.get("csv") ?? "");
+  try {
+    if (form.get("intent") === "commit")
+      committed = await commitModelImport(env.DB, Astro.locals.actor, csv, Astro.locals.requestId);
+    else result = await previewModelImport(env.DB, Astro.locals.actor, csv);
+  } catch (err) {
+    if (!(err instanceof CatalogueAdminError)) throw err;
+    error = err.detail || "Import failed.";
+  }
+}
+---
+
+<Private title="Import vehicles" portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    ›{" "}
+    <a class="underline" href="/admin/catalogue">
+      Catalogue
+    </a>{" "}
+    › Import
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">Import vehicles (CSV)</h1>
+  <p class="mt-1 max-w-3xl">
+    Preview first. Committing creates <strong>draft</strong> records only; nothing is published by
+    an import. Each file can be committed once. Maximum 100 rows.
+  </p>
+  <p class="mt-1 text-sm">
+    Header: <code>{MODEL_HEADERS.join(",")}</code>
+  </p>
+  {error && (
+    <p role="alert" class="mt-4 rounded border-l-4 border-danger bg-white p-3">
+      {error}
+    </p>
+  )}
+  {committed && (
+    <p role="status" class="mt-4 rounded border-l-4 border-brand bg-white p-3">
+      Imported {committed.create} rows as drafts; {committed.skip} already existed.
+    </p>
+  )}
+  <form method="post" class="mt-4 space-y-3">
+    <label for="csv" class="block font-medium">
+      CSV content
+    </label>
+    <textarea
+      id="csv"
+      name="csv"
+      rows="8"
+      maxlength="100000"
+      class="w-full rounded border border-black/30 p-2 font-mono text-sm"
+    >{csv}</textarea>
+    <div class="flex gap-3">
+      <button name="intent" value="preview" class="min-h-11 rounded bg-graphite px-4 text-white">
+        Preview
+      </button>
+      {result &&
+        result.counts.error === 0 &&
+        !result.alreadyCommitted &&
+        result.counts.create > 0 && (
+          <button name="intent" value="commit" class="min-h-11 rounded bg-brand px-4 text-white">
+            Commit {result.counts.create} rows as drafts
+          </button>
+        )}
+    </div>
+  </form>
+  {result && (
+    <section class="mt-6" aria-label="Preview">
+      <p data-testid="import-counts">
+        Create: {result.counts.create} · Already exist: {result.counts.skip} · Errors:{" "}
+        {result.counts.error}
+        {result.alreadyCommitted && " · This file was already imported."}
+      </p>
+      <ul class="mt-2 space-y-1 text-sm">
+        {result.rows.map((r) => (
+          <li>
+            Line {r.line}: {r.label} — <strong>{r.action}</strong>
+            {r.errors.length > 0 && `: ${r.errors.join(" ")}`}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+</Private>

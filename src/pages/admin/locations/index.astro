@@ -1,0 +1,104 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import AdminFlash from "../../../components/astro/AdminFlash.astro";
+import StatusActions from "../../../components/astro/StatusActions.astro";
+import { adminLocations, loadPermissions } from "../../../domains/catalogue/admin";
+import { enforcePortal } from "../../../lib/http/portal";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+const perms = await loadPermissions(env.DB, Astro.locals.actor!.userId);
+if (!perms.has("coverage.edit")) return new Response("Forbidden", { status: 403 });
+const data = await adminLocations(env.DB);
+const groups = [
+  { title: "States", entity: "state", rows: data.states.map((r) => ({ ...r, label: r.name })) },
+  {
+    title: "Cities",
+    entity: "city",
+    rows: data.cities.map((r) => ({ ...r, label: `${r.name}, ${r.stateName}` })),
+  },
+  {
+    title: "Service areas",
+    entity: "area",
+    rows: data.areas.map((r) => ({ ...r, label: `${r.name}, ${r.cityName}` })),
+  },
+] as const;
+---
+
+<Private title="Locations and coverage" portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    › Locations and coverage
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">Locations and coverage</h1>
+  <p class="mt-1 max-w-3xl">
+    Publish a location only when real service there is verified. Unpublished locations return 404.
+    Service coverage and delivery areas are separate.
+  </p>
+  <div class="mt-4">
+    <AdminFlash />
+  </div>
+  {groups.map((g) => (
+    <section class="mt-6">
+      <h2 class="text-lg font-semibold">{g.title}</h2>
+      <table class="mt-2 w-full bg-white text-sm">
+        <tbody>
+          {g.rows.map((r) => (
+            <tr class="border-t border-black/10" data-row={`${g.entity}:${r.label}`}>
+              <td class="p-2">
+                {r.label}
+                {r.demo === 1 && (
+                  <span class="ml-2 rounded bg-warning px-1 text-xs text-white">DEMO</span>
+                )}
+              </td>
+              <td class="p-2" data-status>
+                {r.status}
+              </td>
+              <td class="p-2">
+                <StatusActions
+                  entity={g.entity}
+                  id={r.id}
+                  status={r.status}
+                  returnTo="/admin/locations"
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  ))}
+  <section class="mt-6">
+    <h2 class="text-lg font-semibold">Service coverage</h2>
+    <table class="mt-2 w-full bg-white text-sm">
+      <tbody>
+        {data.coverage.map((c) => (
+          <tr
+            class="border-t border-black/10"
+            data-row={`coverage:${c.service}:${c.area}:${c.mode}`}
+          >
+            <td class="p-2">
+              {c.service} — {c.city} ({c.area}, {c.mode})
+            </td>
+            <td class="p-2" data-status>
+              {c.active ? "Active" : "Inactive"}
+            </td>
+            <td class="p-2">
+              <form method="post" action="/api/v1/admin/catalogue/actions">
+                <input type="hidden" name="action" value="coverage" />
+                <input type="hidden" name="id" value={c.id} />
+                <input type="hidden" name="active" value={c.active ? "0" : "1"} />
+                <input type="hidden" name="returnTo" value="/admin/locations" />
+                <button class="min-h-9 rounded border border-graphite px-2">
+                  {c.active ? "Deactivate" : "Activate"}
+                </button>
+              </form>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </section>
+</Private>

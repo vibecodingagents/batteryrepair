@@ -1246,3 +1246,59 @@ export const searchAliases = sqliteTable(
     check("search_aliases_type_ck", sql`${t.entityType} in ('model','product','service','city')`),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Fine-grained permission grants (docs 06, 16, 52). Explicit per user; never
+// implied by the admin role. Portal access still requires an admin role + MFA.
+// ---------------------------------------------------------------------------
+export const PERMISSIONS = [
+  "catalogue.edit",
+  "catalogue.publish",
+  "fitment.review",
+  "coverage.edit",
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+
+export const userPermissions = sqliteTable(
+  "user_permissions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    permission: text("permission", { enum: PERMISSIONS }).notNull(),
+    active: integer("active").notNull().default(1),
+    grantedBy: text("granted_by"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("user_permissions_uq").on(t.userId, t.permission),
+    check(
+      "user_permissions_permission_ck",
+      sql`${t.permission} in ('catalogue.edit','catalogue.publish','fitment.review','coverage.edit')`,
+    ),
+    check("user_permissions_active_ck", sql`${t.active} in (0,1)`),
+  ],
+);
+
+/** Staged catalogue imports (doc 06): preview first, commit creates drafts only. */
+export const catalogueImports = sqliteTable(
+  "catalogue_imports",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind", { enum: ["models"] }).notNull(),
+    checksum: text("checksum").notNull().unique(),
+    uploadedBy: text("uploaded_by")
+      .notNull()
+      .references(() => user.id),
+    status: text("status", { enum: ["previewed", "committed"] }).notNull(),
+    rowCount: integer("row_count").notNull(),
+    errorCount: integer("error_count").notNull(),
+    createdAt: integer("created_at").notNull(),
+    committedAt: integer("committed_at"),
+  },
+  (t) => [
+    check("catalogue_imports_kind_ck", sql`${t.kind} in ('models')`),
+    check("catalogue_imports_status_ck", sql`${t.status} in ('previewed','committed')`),
+  ],
+);

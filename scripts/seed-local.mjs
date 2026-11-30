@@ -150,6 +150,13 @@ for (const ft of f.fitments) {
     `INSERT INTO product_compatibility (id,product_id,variant_id,pack_role,fitment_status,decision,source_id,evidence_notes,restrictions,verified_by,verified_at,review_due_at,is_demo) VALUES (${q(id("fit", `${ft.product}:${ft.variant}`))},${q(id("product", ft.product))},${q(id("variant", ft.variant))},'traction',${q(ft.status)},'current',${verified ? q(sourceId) : "NULL"},'PRIVATE synthetic reviewer note',${q(ft.restrictions)},${verified ? q(adminId) : "NULL"},${verified ? now : "NULL"},${ft.reviewDueDays === null ? "NULL" : now + ft.reviewDueDays * 86400000},1) ON CONFLICT DO NOTHING;`,
   );
 }
+for (const holder of ["admin", "catalogueAdmin"]) {
+  for (const perm of ["catalogue.edit", "catalogue.publish", "fitment.review", "coverage.edit"]) {
+    sql.push(
+      `INSERT INTO user_permissions (id,user_id,permission,active,granted_by,created_at) VALUES (${q(id("perm", `${holder}:${perm}`))},${q(id("user", holder))},${q(perm)},1,'seed',${now}) ON CONFLICT DO NOTHING;`,
+    );
+  }
+}
 sql.push(readFileSync(new URL("../seeds/catalogue-search.sql", import.meta.url), "utf8"));
 
 mkdirSync(new URL("../seeds/.generated/", import.meta.url), { recursive: true });

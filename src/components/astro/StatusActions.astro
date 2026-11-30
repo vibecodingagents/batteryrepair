@@ -1,0 +1,33 @@
+---
+interface Props {
+  entity: string;
+  id: string;
+  status: "draft" | "review" | "published" | "archived";
+  returnTo: string;
+}
+const { entity, id, status, returnTo } = Astro.props;
+const NEXT: Record<string, { to: string; label: string }[]> = {
+  draft: [{ to: "review", label: "Send to review" }],
+  review: [
+    { to: "published", label: "Publish" },
+    { to: "draft", label: "Back to draft" },
+  ],
+  published: [{ to: "archived", label: "Archive" }],
+  archived: [{ to: "draft", label: "Restore to draft" }],
+};
+---
+
+<div class="flex flex-wrap gap-2">
+  {(NEXT[status] ?? []).map((n) => (
+    <form method="post" action="/api/v1/admin/catalogue/actions">
+      <input type="hidden" name="action" value="status" />
+      <input type="hidden" name="entity" value={entity} />
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="to" value={n.to} />
+      <input type="hidden" name="returnTo" value={returnTo} />
+      <button type="submit" class="min-h-9 rounded border border-graphite px-2 text-sm">
+        {n.label}
+      </button>
+    </form>
+  ))}
+</div>

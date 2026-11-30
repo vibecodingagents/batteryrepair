@@ -1,0 +1,123 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import AdminFlash from "../../../components/astro/AdminFlash.astro";
+import {
+  adminLocations,
+  fitmentQueue,
+  loadPermissions,
+  MAX_REVIEW_DAYS,
+} from "../../../domains/catalogue/admin";
+import { enforcePortal } from "../../../lib/http/portal";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+const perms = await loadPermissions(env.DB, Astro.locals.actor!.userId);
+if (!perms.has("fitment.review")) return new Response("Forbidden", { status: 403 });
+const [queue, { sources }] = await Promise.all([fitmentQueue(env.DB), adminLocations(env.DB)]);
+const QUEUE_LABEL: Record<string, string> = {
+  overdue: "Review overdue",
+  withdrawn: "Withdrawn",
+  needs_review: "Needs review",
+  due_soon: "Review due within 30 days",
+  ok: "Current",
+};
+const ist = (ms: number | null) =>
+  ms ? new Date(ms).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }) : "—";
+---
+
+<Private title="Fitment review" portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    ›{" "}
+    <a class="underline" href="/admin/catalogue">
+      Catalogue
+    </a>{" "}
+    › Fitment review
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">Fitment review</h1>
+  <p class="mt-1 max-w-3xl">
+    Verified fitment requires an evidence source, the exact variant, and a review date. Equal
+    voltage or capacity is never evidence. Overdue or withdrawn evidence blocks verified status
+    immediately.
+  </p>
+  <div class="mt-4">
+    <AdminFlash />
+  </div>
+  <ul class="mt-4 space-y-3">
+    {queue.map((f) => (
+      <li class="rounded bg-white p-4" data-fitment-row={f.sku + ":" + f.vehicle}>
+        <p class="font-medium">
+          {f.product} ({f.sku}) — {f.vehicle}
+        </p>
+        <p class="text-sm">
+          Status: <strong>{f.status}</strong> · Decision: {f.decision} · {QUEUE_LABEL[f.queue]} ·
+          Review due: {ist(f.reviewDueAt)}
+        </p>
+        <form
+          method="post"
+          action="/api/v1/admin/catalogue/actions"
+          class="mt-2 flex flex-wrap items-end gap-2"
+        >
+          <input type="hidden" name="action" value="fitment" />
+          <input type="hidden" name="id" value={f.id} />
+          <input type="hidden" name="returnTo" value="/admin/catalogue/fitment" />
+          <label class="text-sm">
+            Evidence source
+            <select name="sourceId" class="block min-h-9 rounded border border-black/30">
+              <option value="">Select…</option>
+              {sources.map((s) => (
+                <option value={s.id}>
+                  {s.type}: {s.reference.slice(0, 60)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="text-sm">
+            Review in (days)
+            <input
+              name="reviewDueDays"
+              type="number"
+              min="1"
+              max={MAX_REVIEW_DAYS}
+              value="180"
+              class="block min-h-9 w-24 rounded border border-black/30 px-2"
+            />
+          </label>
+          <label class="text-sm">
+            Customer-facing restrictions
+            <input
+              name="restrictions"
+              maxlength="300"
+              class="block min-h-9 rounded border border-black/30 px-2"
+            />
+          </label>
+          <button
+            name="decision"
+            value="verify"
+            class="min-h-9 rounded bg-brand px-3 text-sm text-white"
+          >
+            Verify
+          </button>
+          <button
+            name="decision"
+            value="reject"
+            class="min-h-9 rounded border border-danger px-3 text-sm text-danger"
+          >
+            Reject
+          </button>
+          {f.decision === "current" && (
+            <button
+              name="decision"
+              value="withdraw"
+              class="min-h-9 rounded border border-graphite px-3 text-sm"
+            >
+              Withdraw
+            </button>
+          )}
+        </form>
+      </li>
+    ))}
+  </ul>
+</Private>

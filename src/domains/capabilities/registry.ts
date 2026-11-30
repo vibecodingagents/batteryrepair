@@ -266,13 +266,23 @@ export const CAPABILITIES: CapabilityDef[] = [
     label: "Public website, locations and catalogue",
     domain: "catalogue",
     ownerRole: "admin",
-    ...PLANNED,
-    specRefs: ["02", "03", "06", "12"],
+    specRefs: ["02", "03", "06", "07", "12"],
     gate: "PUBLIC-CATALOGUE",
     releaseProfiles: ["PUBLIC-INQUIRY", "BANGALORE-REPAIR", "STORE-CHECKOUT"],
     dependencies: ["core.foundation"],
-    pauseBehavior: "Unpublish affected records; public routes 404.",
-    nextAction: "Phase 1.",
+    lifecycle: "in_development",
+    implementationVersion: "public-catalogue-1",
+    pauseBehavior:
+      "Unpublish affected records; their public routes return 404 and leave the sitemap and search.",
+    evidence: [
+      "tests/integration/catalogue.test.ts",
+      "tests/integration/catalogue-admin.test.ts",
+      "tests/integration/finder.test.ts",
+      "tests/e2e/catalogue.spec.ts",
+    ],
+    nextAction:
+      "Publish only verified real coverage, catalogue data and business details (doc 60).",
+    evaluate: () => ({ status: "enabled" }),
   },
   {
     key: "repair.intake",

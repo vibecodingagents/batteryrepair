@@ -77,6 +77,11 @@ export const ROUTE_REGISTRY: Record<string, RouteTracking> = {
   "/sitemap.xml": { kind: "excluded", reason: "machine" },
   "/find-my-battery": { kind: "tracked", pageGroup: "finder" },
   "/api/v1/catalogue/finder": { kind: "excluded", reason: "api" },
+  "/admin/catalogue": { kind: "excluded", reason: "private" },
+  "/admin/catalogue/fitment": { kind: "excluded", reason: "private" },
+  "/admin/catalogue/import": { kind: "excluded", reason: "private" },
+  "/admin/locations": { kind: "excluded", reason: "private" },
+  "/api/v1/admin/catalogue/actions": { kind: "excluded", reason: "api" },
   "/robots.txt": { kind: "excluded", reason: "machine" },
 };
 

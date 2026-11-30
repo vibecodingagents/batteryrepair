@@ -13,6 +13,12 @@ export const users = [
     roles: [{ role: "super_admin" }],
   },
   {
+    key: "catalogueAdmin",
+    email: "catalogue@demo.batteryrepair.test",
+    name: "Demo Catalogue Admin",
+    roles: [{ role: "admin" }],
+  },
+  {
     key: "staffA",
     email: "staff.a@demo.batteryrepair.test",
     name: "Demo Staff A",

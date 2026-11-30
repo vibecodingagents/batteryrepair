@@ -52,6 +52,10 @@ export const ROUTE_PAGE_KINDS: Record<string, PageKind> = {
   "/return-policy": "legal_contact",
   "/sitemap.xml": "machine",
   "/find-my-battery": "finder",
+  "/admin/catalogue": "private_portal",
+  "/admin/catalogue/fitment": "private_portal",
+  "/admin/catalogue/import": "private_portal",
+  "/admin/locations": "private_portal",
   "/robots.txt": "machine",
 };
 

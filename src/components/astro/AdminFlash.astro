@@ -1,0 +1,26 @@
+---
+import { GATE_MESSAGES } from "../../domains/catalogue/admin";
+const p = Astro.url.searchParams;
+const MESSAGES: Record<string, string> = {
+  forbidden: "You do not have permission for this action.",
+  invalid: "The request was not valid.",
+  not_found: "That record no longer exists.",
+  transition_not_allowed: "That status change is not allowed.",
+  publish_gate: "Publishing requirements are not met.",
+  stale: "The record changed in the meantime. Reload and try again.",
+};
+const error = p.get("error");
+const detail = GATE_MESSAGES[Number(p.get("detail"))] ?? null;
+---
+
+{p.get("ok") && (
+  <p role="status" class="mb-4 rounded border-l-4 border-brand bg-white p-3">
+    Saved.
+  </p>
+)}
+{error && (
+  <p role="alert" class="mb-4 rounded border-l-4 border-danger bg-white p-3">
+    {MESSAGES[error] ?? "Action failed."}
+    {detail && ` ${detail}`}
+  </p>
+)}
