@@ -47,3 +47,10 @@ Review existing DNS/MX/TXT records before changing nameservers. Verify zone owne
 - https://developers.cloudflare.com/workers/framework-guides/web-apps/astro/
 - https://developers.cloudflare.com/workers/wrangler/configuration/
 - https://developers.cloudflare.com/d1/reference/migrations/
+
+## V4.2 deployment
+No publisher credentials or paid ad service in core environment. Staging/preview must never serve live ads. When later approved, add production-only verified `/ads.txt`, consent-managed eligible component, read-only reporting secrets, separate CSP policy and operator pause. Use current provider docs; keep private routes unaffected and do not expose secrets in build-time public environment variables.
+
+
+## V4.3 release evidence and first owner
+Follow doc 13 selected profile/unique gates and doc 60 operating record rather than requiring every optional module before an initial release. Complete doc 29 one-time owner initialization using reviewed operator identity/configuration, supported auth and verified email/TOTP; never seed a default password or create a public bootstrap route. Protect the immutable completion/recovery record against replay after restore. Record capability/schema/API/event versions per doc 61; later deployments preserve approved domain settings instead of resetting defaults. No production readiness is inferred from the documentation ZIP.

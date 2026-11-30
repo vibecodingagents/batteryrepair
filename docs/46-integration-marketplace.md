@@ -15,3 +15,6 @@ Approved vendor admin may connect its own CRM for only its own active accepted c
 
 ## Acceptance
 Planned connector cannot connect; missing provider config state clear; admin vs vendor controls tested; revoke cancels queued actions, reconnect maps same remote account only after verification; mapping preview synthetic, no silent live sync, all logs redacted. Accessible UI with keyboard and mobile support. Maintain per-provider help and rollout matrix from doc 40.
+
+## V4.2 monetization connections
+Optional AdSense reporting connection may be listed under admin monetization integrations as planned/unconfigured. Serving and reporting switches independent. Do not expose to vendor connection settings or enable by connecting a Google account. Provider approval and consent/readiness required, doc 52. Direct sponsor/affiliate records manually configured, not a public marketplace.

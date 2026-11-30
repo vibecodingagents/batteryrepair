@@ -11,3 +11,6 @@ Human login via Better Auth (doc 29). Partner API machine credentials separate: 
 
 ## Threat tests
 Expired/wrong-audience/wrong-issuer token, redirect mismatch, PKCE/state, key replay/rotation, tenant and record ID tampering, stale role, revoked consent, token theft scenario, approval replay, OAuth refresh race, secret log scan, disabled connector and SSRF. All routes default deny and no-store. Reference: https://modelcontextprotocol.io/specification/ ; https://oauth.net/2/ ; https://developers.cloudflare.com/workers/configuration/secrets/ .
+
+## V4.2 reporting OAuth boundary
+Optional AdSense reporting uses its own approved publisher connection and minimum read-only scope per doc 54, separate from Google Ads/GA4 and auth. Store refresh tokens in existing encrypted vault; account/site scope, revocation and audit; no token in browser, vendor, developer API or MCP. No API write scope needed for launch. Monetization activation is private privileged admin only, not external OAuth permission.

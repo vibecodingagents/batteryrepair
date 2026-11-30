@@ -26,3 +26,10 @@ References: https://developers.cloudflare.com/workers/configuration/cron-trigger
 
 ## V4 scheduled jobs
 Extend existing job registry with CRM overdue tasks, campaign/delivery batches, webhook retry/dead letters, connector token refresh, sync cursors and reconciliation. Defaults: bounded 5-minute outbox/task checks, provider sync frequency per connection and quota; enable only approved jobs. Recheck active assignment, named consent, grant and suppression immediately before every external disclosure/send. OTP challenges never use general delayed outbox. Use leases/fencing, bounded batches and per-provider spend/rate budgets, no unbounded retry. Optional Cloudflare Queues may be adopted after runtime and cost review (docs 32, 35, 39, 42, 47).
+
+## V4.2 optional monetization jobs
+AdSense daily aggregate sync, bounded correction window and finance reconciliation per doc 54; disabled until authorized read-only connection. Optional sponsor expiry cleanup/report rollups, affiliate statement imports and readiness review tasks; current eligibility checks enforce end date even if cron fails. Use existing leases/outbox/idempotency, no unbounded retries or live activation as scheduled side effect. No mandatory new worker.
+
+
+## V4.3 operational jobs and expansion
+Add bounded catalogue-evidence review reminders and affected-item tasks (06), support response deadlines (58), receipt/cost-review reminders (59) and health/backup evidence checks (60). The authoritative request/fulfillment checks enforce source expiry, current holds and permissions even when cron fails; a background reminder is not the safety gate. Never automatically clear a hold, approve a warranty remedy, dispose of a battery, authorize stock release or pay/refund because a task is overdue. Provider reporting jobs belong to REPORTS-ADVANCED or their independent approved capability. Doc 61 registry exposes last success/dependency state without duplicating domain policy. Test an independent alert path when this Worker itself fails.

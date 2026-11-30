@@ -14,3 +14,6 @@ Admin settings show sender/template approval status, masked credentials, sends, 
 
 ## Tests
 Invalid country, malformed number, repeated Turnstile token, concurrent send requests, expired/replayed code, three wrong guesses, cooldown, budget stop, provider timeout/429, disabled flag, callback replay, and no OTP/phone leakage in logs. Test actual registered templates with authorized staging recipients before rollout. Provider reference: https://docs.msg91.com/ ; https://better-auth.com/docs/plugins/phone-number
+
+## V4.1 rollout status — deferred
+This entire SMS OTP specification is future-only. Do not require MSG91 account, credits, DLT registration, phone plugin or SMS sandbox for initial release. Admin UI shows `auth_sms = false`, Planned/Not configured. No live SMS or endpoint access while off. Implement later only after explicit approval, provider readiness, verified budget, and all doc 50 and 30 tests. OTP must never replace privileged MFA.

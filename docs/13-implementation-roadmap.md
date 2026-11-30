@@ -1,91 +1,133 @@
-# 13 — Implementation roadmap and release gates
+# 13 — Implementation roadmap, release profiles and unique gates (V4.3)
 
-## Rule
-Build one tested vertical slice at a time. Mark each item complete only with evidence in `BUILD-STATUS.md`. Keep dependencies and decisions in `DECISIONS.md`. All live side effects disabled until owner approves. Priorities are proposals; adjust after existing repository review, without dropping vendor or safety requirements.
+## Rule and sources of truth
+Build tested vertical slices against a selected release profile. Keep all 61 specifications as the product roadmap; a deferred capability remains Planned, never silently removed or represented as implemented. Read root instructions, this document, doc 60 operations and doc 61 expansion first, then all relevant domain dependencies before each slice. Track actual commands/results in BUILD-STATUS.md and architectural choices in DECISIONS.md. These documents are specifications, not passing implementation evidence.
+
+This document controls sequencing. Doc 50 controls launch authentication and reviewed guest assistance, doc 52 monetization policy, doc 17 metric definitions, doc 06 catalogue evidence, docs 57–59 operations and doc 61 future capability contracts. Domain safety/privacy/authorization constraints apply to every profile. Resolve conflicts explicitly; do not use a feature flag or a newer appendix to weaken a locked control. All real external effects and production release require their applicable existing approvals and readiness.
+
+## Release profiles: a concrete first finish line
+Default planning target: **BANGALORE-REPAIR**. PUBLIC-INQUIRY is a deliberately limited earlier release if the owner chooses it; it accepts enquiries and gives honest next steps without claiming that unfinished workshop, checkout or referral workflows work. These profiles preserve the complete store/vendor/integration plan while making their activation independent.
+
+| Profile | Required implementation and evidence | What it permits |
+|---|---|---|
+| PUBLIC-INQUIRY | CORE-FOUNDATION, AUTH-FOUNDATION, PUBLIC-CATALOGUE, INQUIRY-CRM, MONETIZATION-BASELINE and CORE-RELEASE applied to this scope | Verified Bangalore service information and useful catalogue, mobile enquiry/quote requests, secure guest submission, staff inbox/follow-up, approved customer access, basic operations dashboard and released-route tracking policy |
+| BANGALORE-REPAIR | PUBLIC-INQUIRY plus WORKSHOP; PARTS-RECEIVING before stocked-parts consumption; support cases and approved terms/readiness from docs 57–60 | Actual battery intake/custody, diagnostics, versioned quotations including reviewed assisted approval, technician work/QA, handover, invoices/warranty and after-sales handling for approved capabilities |
+| VENDOR-REFERRALS | Common gates plus VENDOR-REFERRALS and relevant vendor/communication tests; actual agreements, capabilities and named consent | Approved private vendor portal, exclusive offers, scoped contact reveal, follow-up and verified outcome/support handling |
+| STORE-CHECKOUT | Common gates plus PARTS-RECEIVING, STORE-CHECKOUT and relevant support/payment tests; verified stock/prices/fitment, tax and carrier readiness | Eligible first-party product checkout, payments, fulfillment, returns/refunds and customer support; restricted packs remain inspection/quote only |
+
+"Common gates" means CORE-FOUNDATION, AUTH-FOUNDATION, PUBLIC-CATALOGUE, INQUIRY-CRM, MONETIZATION-BASELINE and CORE-RELEASE for the selected combined scope. Profiles can be combined. Selecting referrals does not require activating retail checkout; selecting checkout does not grant high-voltage workshop capability. Record the selected profiles and every disabled capability. Profile changes require a revised readiness review, not a new copy of the website.
+
+The compact daily dashboard shows new and overdue/unassigned enquiries, quotes needing follow-up, active/blocked/ready jobs, outstanding recorded payments, unresolved cases and system alerts as relevant to enabled profiles. Do not show synthetic zeroes for unimplemented modules. Complete public route classification, consent gating and operational event coverage are required for released features. GA4/GTM tracking can be effective only after configuration/consent; required internal business events remain independent of optional marketing consent. Full embedded GA4/GSC API reporting, forecasts and the larger BI suite are retained under REPORTS-ADVANCED and need not block first release; approved provider consoles can be used initially. Unconfigured provider state must be honest.
 
 ## Phase 0 — Foundation
-- [ ] Inspect repo; preserve existing work; initialize/align package manager, lockfile, strict TS, lint/format, Astro + React with official Cloudflare adapter, shared UI and env validation.
-- [ ] Set up Wrangler local D1, reviewed Drizzle SQLite migrations, Better Auth schema and server-only scoped repositories; pass the runtime/auth/atomic-batch/R2/scheduler spike in docs 22–28; seed synthetic identity and region fixtures.
-- [ ] Add CI for lint, typecheck, unit tests, build, DB policy tests. Create README setup instructions, status and decisions.
-- [ ] Establish safe logging, request IDs, error pages, feature flags, no-store authenticated responses.
-- [ ] Create analytics capability model, optional-consent design, provider interfaces, cost guards, event registry and local synthetic report fixtures (docs 16–21).
-**Gate:** reproducible local install, migration/seed, test and build; no real secrets/PII; anon cannot read private tables.
+Gate **CORE-FOUNDATION**:
+- Inspect repo/status/lockfile and preserve existing work. Configure strict TypeScript, Astro + React, official Cloudflare adapter, accessible shared UI, validation, lint and supported production-like workerd preview.
+- Create isolated local/staging D1/R2 resources/configuration and reviewed Drizzle/auth migrations. Record exact compatible versions. Pass doc 22/28 runtime, auth, guarded atomic batch, private file and scheduler spike; never assume a Node-only dev test proves Workers compatibility.
+- Establish server-only scoped repositories, role/branch/vendor checks, idempotency, audit/outbox, safe logs/request IDs, no-store private responses and explicit default-deny route classification.
+- Build typed domain capability/dependency metadata from doc 61, environment separation, configuration/readiness status, per-feature stop behavior and status/decisions records.
+- Reproducible clean local install/migration/seed/build; fixtures synthetic, no secrets/real customer data. CI has relevant unit/integration, typecheck, build, secret/dependency and authorization checks.
 
-## Phase 1 — Public website and catalogue foundation
-- [ ] Responsive header/home, repair hub, location selection, state/city/area routes, category/brand/model/variant routes, battery/spare-part listings, product template, finder and search.
-- [ ] Catalogue and coverage schema, seed draft Karnataka/Bangalore and nine proposed areas, synthetic products/vehicles for local demo. Explicit published demo flags isolated from production.
-- [ ] Admin login and basic draft catalogue/coverage editing, safe public DTOs, route validation, alias handling, metadata and sitemap.
-- [ ] Search and fitment unknown/verified/rejected demo behavior; quote-only restrictions.
-- [ ] Implement public route coverage, consent-gated GA4/GTM adapter, safe search/finder events, initial analytics UI with unconfigured provider states; test no third-party tags on private roots.
-**Gate:** functional data-backed responsive browsing, no hardcoded duplicate location pages, missing/unpublished location 404, no unverified public fitment or leaked data, mobile E2E smoke tests.
+Gate **AUTH-FOUNDATION** (before exposing protected operations):
+- Implement doc 29/50 first-owner initialization and reviewed owner recovery, verified privileged email/password + TOTP, and customer email/password/link verification/recovery. Google becomes effective only when configured/tested.
+- Build Authentication Settings, locked security controls, desired/effective/readiness status, current-policy checks, versioned saves and lockout protection. Guest sessions/grants and claim flows are scoped; phone/email/reference is not a login credential.
+- Prove initialization races, invite expiry, verification/reset replay, account linking, direct auth-handler bypass denial, mandatory MFA, revocation and guest isolation. No SMS/email/WhatsApp OTP, MSG91 or WhatsApp account is needed for this gate.
 
-## Phase 2 — Intake, customer and admin lead CRM
-- [ ] Quote and repair request forms, location/safety eligibility, idempotency, contact verification, private uploads, consent evidence, lead/contact split.
-- [ ] Customer auth/account, own requests, admin scoped lead inbox, qualification, dedup review, audit and SLA.
-- [ ] In-house booking and appointment confirmation, notification outbox with mock delivery.
-- [ ] Add canonical lead/booking metrics and consented attribution; deduplicate success events.
-**Gate:** guest inquiry creates one canonical lead; contact ownership verified before tracking; cross-account access denied; no external forwarding; errors handled.
+Gate **MONETIZATION-BASELINE** (initial defaults and policy checks on every later release):
+- Preserve Monetization Settings and typed policy with fake provider/readiness. Initial deployment and every unapproved channel/reporting integration default off; inert previews only on reviewed editorial templates. Later releases preserve previously authorized effective channels rather than resetting their policy, and revalidate their current readiness, consent, exclusions and pause behavior. Database migrations must not overwrite operator settings. Each newly enabled channel still requires its separate gate.
+- Prove no live ad/affiliate/sponsor requests or compensated content on excluded routes, unconfigured/disabled/paused states or without required consent. No publisher account, ads.txt seller entry or agreement needed for this gate.
 
-## Phase 3 — Private vendor lead portal (required before enabling referrals)
-- [ ] Vendor onboarding, approval, category/city/area capability, membership, capacity, admin routing candidate list.
-- [ ] Named-vendor consent, exclusive offer and accept/decline, separately audited contact reveal, follow-ups/outcomes and expiry/revocation.
-- [ ] Vendor dashboards, admin SLA reporting, safe notifications, consent withdrawal, suspension and reassignment safeguards.
-- [ ] Implement doc 20 vendor performance reports with verified vs reported outcome separation and scoped isolation.
-**Gate:** test Vendor A/B isolation at API/DB, redacted preview, named consent enforcement, race and revocation tests; operator approves actual agreements, privacy notices, vendor verification before flag enabled.
+## Phase 1 — Public website and catalogue
+Gate **PUBLIC-CATALOGUE**:
+- Mobile-first home, repair/service/location pages, state/city/area hierarchy, vehicle category/brand/model/variant, useful product templates, finder and search with unknown-model path.
+- Draft Karnataka/Bangalore and proposed areas; only actual approved coverage/content published. Stable national catalogue separate from service and delivery availability. Real subset of verified models/SKUs is sufficient; no invented data to meet a numeric target.
+- Catalogue/coverage admin editing, import preview, evidence lifecycle/ownership/review dates, role separation and sales restrictions. Dynamic data-driven routes and aliases; invalid/draft location 404; no duplicate city/model/SKU page explosion.
+- Safe metadata, canonical URLs, sitemap, genuine business/policy content, accessible keyboard/mobile empty/error/loading states. Full public route/event coverage registry, consent/no-PII tests and no tags on private boundaries.
+- Staging evidence includes adding a second synthetic city/model through records without source duplication; production remains the approved actual coverage.
 
-## Phase 4 — Workshop and staff operations
-- [ ] Technician portal, job assignment and scope, diagnostics, quote versions, customer approval, parts requests and stock movement, quality signoff, completion and warranty.
-- [ ] Internal/customer event separation, safety hold, audit and escalation.
-- [ ] Add repair and staff workload/quality metrics from committed business transitions.
-**Gate:** end-to-end repair workflow with approval and QA; forbidden transitions and cross-branch access denied; technical/safety policy reviewed by qualified personnel.
+## Phase 2 — Enquiries, customer access and CRM
+Gate **INQUIRY-CRM**:
+- Validated repair/quote/fleet enquiry, location/safety eligibility, minimal contact, purpose/notice, anti-abuse and idempotency. Commit one canonical lead and resource owner; optional photo upload only when the approved scan/validation route is ready.
+- Admin scoped inbox, qualification, manual follow-up/tasks, duplicate review, next action, SLA and basic customer-safe status after ownership verification. Phone-only intake has a documented reviewed assistance path; no private reference lookup.
+- Canonical CRM contact/lead/opportunity relationships and communication timeline as needed for the profile, mock outbox first. No full campaign engine or external CRM adapter is required.
+- Essential operational dashboard uses canonical doc 17 metrics; clocks, pending work, overdue work and evidence coverage explicit. Record every committed transition, even if optional browser analytics consent is declined.
+- Prove cross-account/guest reads denied, duplicate retries safe, lost browser session handled through approved ownership/recovery, no unauthorized forwarding, and provider/network failures shown honestly.
+
+PUBLIC-INQUIRY can proceed to CORE-RELEASE when its common gates pass. It cannot accept physical assets, take retail payments or disclose customer leads through unfinished capabilities.
+
+## Phase 3 — Private vendor referrals (independent activation)
+Gate **VENDOR-REFERRALS**:
+- Approved vendor identities, capability/coverage, scoped memberships, capacity and private onboarding evidence. Manual exclusive routing first; no public marketplace or multi-vendor broadcast.
+- Named-vendor consent, redacted preview, offer/accept/decline, separate authorized reveal, expiry/revocation/suspension, safe alerts, follow-up and support responsibility.
+- Doc 17/20 vendor metrics, actual versus vendor-reported outcome separation, deadline/clock policy and late/no-response handling.
+- Prove Vendor A/B isolation, matching current consent, race/expiry, reauthorization before reveal/sync, revoked access and downstream handling. Confirm real vendor agreements and operating owner before activation. Existing disclosure cannot be magically recalled.
+
+## Phase 4 — Workshop, assets and after-sales
+Gate **WORKSHOP**:
+- Docs 08/57 intake, individual battery identity, received condition/accessories, custody, assigned technician, safety holds, versioned diagnosis/quote approval, parts/work, QA and handover.
+- Complete both verified self-service and reviewed assisted customer approval paths in doc 50. Record actual customer acknowledgment against exact job/quote/terms; staff recorder is not silently the customer identity.
+- Doc 58 shared support cases for warranty, returns and complaints, linked to canonical orders/jobs/assets and clear provider responsibility. Customer-safe reports/invoices and approved policy snapshots.
+- Old-pack ownership/disposition and approved receiver/transport evidence before exchange or waste handling. Applicable operating requirements reviewed for actual activities; no DIY procedures or invented safety qualifications.
+- Prove custody/transfer/serialized-unit races, no double handover, quote change reapproval, cross-branch scope, safety hold restrictions, support case/remedy permissions and audited corrections.
+
+Gate **PARTS-RECEIVING** (before stocked parts consumption or sale):
+- Doc 59 actual supplier receipts/opening-stock evidence, accepted/held/rejected quantities, provenance, cost review, correction and supplier-return flows.
+- Prove no duplicate stock/cost posting, no reservation of held units, no impossible reversal, correct quantity/paise reconciliation and explicit unknown cost. Reuse existing inventory and margin records.
 
 ## Phase 5 — Store and payments
-- [ ] Complete product import/publish workflow, exact fitment review, warehouse inventory, stock reservations, cart, shipping eligibility, checkout.
-- [ ] Sandbox payment order/webhook/reconciliation, returns/refunds, invoices and warranty. Quote-only and installation-only rules enforced across APIs.
-- [ ] Implement purchase/refund tracking, inventory, finance and product reports; reconcile amounts with DB and show missing cost coverage.
-**Gate:** concurrent stock, payment replay/late-payment, price tampering, restricted shipping, rejected fitment tests pass. Operator approves supplier inventory, actual pricing, tax configuration, policies and carrier/battery restrictions; live payment flag remains off until approved.
+Gate **STORE-CHECKOUT**:
+- Eligible published SKUs, current verified fitment/evidence, actual price/tax/stock, warehouse/receipt provenance, protected cart and reservation, approved carrier/risk class and supported customer/guest ownership.
+- Sandbox provider order, signed webhooks, amount/currency checking, late/replayed/missed payment reconciliation, receipts/invoices, doc 58 returns and finance-controlled refunds.
+- Prove competing last-unit requests, partial multi-line batch rollback, price tampering, fitment withdrawal after reservation, expired reservation with late payment, repeated webhook and refund limits. No live collection from an unfinished implementation.
+- Owner approves supplier/stock, applicable tax configuration, warranty/returns and transport policies. Payment provider readiness is a separate condition from the guest-checkout switch.
 
-## Phase 6 — SEO, operations and release
-- [ ] Verified production catalogue and service coverage, real business/contact/policy content, indexing validation, performance/accessibility, analytics privacy, rate limits, backup and recovery.
-- [ ] Complete GA4/GSC read-only sync and cached dashboards; validate all route/event coverage, consent/no-PII tests, data reconciliation, stale/quota handling and role isolation. Optional Ads/Clarity disabled unless approved; no paid analytics activation.
-- [ ] Security review, server-side authorization and vendor isolation tests, MFA for privileged users, operational handover, notification dry-run, disaster recovery exercise.
-- [ ] Staging UAT by admin, customer, technician and vendor test accounts. Confirm production config/DNS, environment segregation and rollback. Production deploy only after approval.
-**Gate:** launch checklist in docs 14–15 signed off, no demo data in production, no open high-severity security/safety bugs. Bangalore only when actual coverage is verified. Checkout/referrals can remain disabled for phased launch.
+Repair-invoice online collection may be released as a documented bounded payment capability after the same relevant payment/invoice/reconciliation/refund tests, without implementing retail cart/shipping. Record that exact scope; do not claim STORE-CHECKOUT is complete. Every real collection needs the approved invoice, terms and support process.
 
-## Phase 7 — Growth (post-launch)
-Add Karnataka cities then further states via admin data, not source-code copies; expand reviewed model/SKU catalogue, approved vendors and fleet services. Consider auto-routing, additional warehouses, dedicated search and Expo mobile apps only based on actual demand. Vendor billing/commission requires separate approved terms, privacy/tax design and testing. No automatic nationwide claims.
+## Phase 6 — Core release and operating handover
+Gate **CORE-RELEASE**, assessed per selected profile:
+- Complete doc 60 actual-business-input and owner checklist: verified identity/contact/coverage/capabilities, approved prices/policies where needed, support/recovery contacts, provider readiness and permitted live flags. Unknown inputs block the affected feature only.
+- Record environment resources, DNS/TLS/callbacks, secrets owner, approved release commit/schema, compatible rollback and selected profiles. Never change DNS or production resources blindly.
+- Relevant security/authorization/IDOR, ownership/consent, safety, finance, error handling, mobile/accessibility/performance and no-demo-data checks pass. Vendor/store/integration tests are required before their own activation; a disabled future module is marked Deferred, not Passed.
+- Test independent alert delivery, job/outbox failures, email delivery where enabled, supported upload path or uploads off, budget alerts, backups and actual nonproduction restore drill. Reconcile restored payments, consent, revoked grants and deletion/suppression before reopening external effects.
+- Review retention/deletion/legal-hold policy and operational ownership. Record privacy/provider notice approval for actual use. Staff practice intake, lost-session assistance, complaint escalation, failed payment/notification and recovery as relevant.
+- Run staging UAT with appropriate customer/guest/admin/technician/vendor roles. No unresolved high security/safety defects in released scope. Owner approves the concrete release; nothing in this kit itself deploys or enables live services.
 
-## Status template
+## Phase 7 — Expansion gates (all identifiers unique)
+Use doc 61 capability registry and doc 60 readiness checklist for each incremental release. Reuse existing records, domains, URLs and permissions.
+
+| Gate ID | Retained capability | Required evidence before activation |
+|---|---|---|
+| REPORTS-ADVANCED | Full BI, GA4/GSC embedded sync, optional forecast and deeper cohorts | Scoped reports, canonical doc 17 metrics, source/grain/timezone, actual authorized API contract, freshness/quota/reconciliation tests |
+| LOCATION-EXPANSION | Additional actual cities/states/branches | Verified service/capacity/owner, correct content, branch isolation, data-driven routes, coverage and delivery kept separate |
+| GROWTH-API | Partner REST/OpenAPI/webhooks/developer portal | Docs 41/42/44/48/49; implemented sandbox schemas, scope, replay/SSRF/rate limits and revocation |
+| GROWTH-CRM | One P1 CRM connector at a time, later P2/P3 as demanded | Docs 40/46/47/49; provider-specific account/API terms, mapping, consent, reconciliation and tested individual release |
+| GROWTH-AUTOMATION | Zapier/Make/n8n recipes and approved campaigns | Docs 35/39/45/49; permissions, dry run, suppression, budget and external-send approval |
+| MCP-READ | Authenticated read-only MCP | Docs 43/44/49; current protocol/client compatibility, scoped reads, OAuth/audience and prompt-injection checks |
+| MCP-WRITE | Separately allowed limited MCP writes | Read gate plus exact one-time human action approval, reauthorization, replay/race protection; no raw SQL/payment/role/consent control |
+| AUTH-EMAIL-OTP | Optional email OTP | Doc 50 future procedure; actual plugin/runtime/provider, challenge abuse/replay and cost tests |
+| AUTH-SMS-OTP | Optional MSG91 phone OTP | Above plus applicable sender/template/DLT readiness and explicit budget; not a launch dependency |
+| AUTH-WHATSAPP-OTP | Optional WhatsApp OTP | Separately designed approved provider/identity/consent/template delivery and security tests |
+| MONETIZATION-ADSENSE | Manual eligible editorial units | Docs 51–53; actual publisher/site approval, verified ads.txt, required consent/CMP, excluded-route tests, mock-ad QA and rollback |
+| MONETIZATION-REPORTING | Read-only AdSense earnings sync | Doc 54; authorized OAuth, site/account scope, currency/grain/freshness and reconciliation; independent of ad serving |
+| MONETIZATION-SPONSORS | Direct editorial sponsor banners | Doc 55; approved contract/creative, verified invoice/payment or credit, disclosure, dates/cap/expiry and isolation |
+| MONETIZATION-AFFILIATES | Reviewed editorial affiliate links | Doc 56; program acceptance, reviewed destinations/content, disclosure, policy/consent and commission reconciliation |
+
+Auto ads, sticky/interstitial formats, automatic routing, provider billing/commission, additional warehouses, scheduling automation, languages and mobile apps remain future proposals with separate scoped designs and release evidence. None is implied active by these gate names. The former reused 7A/7B identifiers are retired; status records must use the unique IDs above and provider-specific child identifiers where appropriate.
+
+## Build and release status template
 ```markdown
 # Build status
-- Current phase:
-- Completed with evidence:
-- Files/migrations changed:
-- Commands run and exact pass/fail summary:
-- Manual review / screenshots:
-- Known defects and security risks:
-- Blockers and owner decisions needed:
-- Feature flags (local/staging/production):
-- Next step:
+- Kit version: 4.3
+- Selected release profiles:
+- Current unique gate ID and capability/version:
+- Completed UI/data/authorization/workflows with evidence:
+- Files/migrations/contracts changed:
+- Commands run and exact results:
+- Staging UAT / restore / alert drill evidence:
+- Actual owner inputs still UNSET and affected features:
+- Desired / effective / blocked flags by environment:
+- Deferred planned capabilities (not marked passed):
+- Known defects, risk and recovery limits:
+- API/event/schema compatibility and expansion checks:
+- Rollout/rollback plan and authorized release record:
+- Next scoped slice:
 ```
-
-## Cloudflare foundation gate
-Phase 0 additional V3 release gate: prove Cloudflare adapter production-like preview, D1 local/staging migrations, Better Auth sign-in and privileged MFA, two-vendor isolation, atomic concurrent last-stock/lead assignment tests, private R2 download and scheduled Worker lease. Production requires tested recovery, cost alerts and verified environment isolation. Docs 22–28 are mandatory.
-
-## V4 required phase additions and optional integration sequence
-These extend phases 0–7 above. Core launch does not require all integrations; every feature flag has its own release gate. Do not postpone privacy or auth enforcement until the end.
-
-| Gate | Deliverable / dependency | Acceptance |
-|---|---|---|
-| 0A (before Phase 1) | Doc 29–31 auth/runtime spike: mobile/email OTP sandbox, privileged MFA and account linking; configure flags | OTP expiry/replay/rate/race, no privileged bypass, supported Workers build; unproven methods off |
-| 2A (with Phase 2) | CRM core, contacts, qualification, tasks, pipeline and inbox (33–38) | Canonical leads, audited transitions, scope, synthetic end-to-end follow-up |
-| 3A (with Phase 3) | Vendor scope and named consent, notification framework (32), redacted vendor alerts | Consent revoke/expiry, race and cross-vendor tests, no live PII transfer |
-| 4A/5A (with Phases 4–5) | Communications and timeline, order/repair events, CRM reports | Verified outcomes, distinct payment and opportunity metrics, delivery failure recovery |
-| 6A (before core launch) | Auth/notification provider config, actual business review, analytics and full doc 49 core tests | Approved sender/domain, test environment, explicit channel approval; otherwise affected features remain off |
-| 7A (optional after core) | Partner REST/OpenAPI, credential grants, signed webhooks, developer portal (41–44, 48) | Sandbox contract, object/field scope, replay/SSRF/rate limits, revocation |
-| 7B (optional) | Connector registry, field mapping and sync (40, 46–47); Zoho, HubSpot, LeadSquared, Freshsales, custom webhook/API one at a time | Actual provider sandbox, consent checks, reconciliation, individual approvals |
-| 7C (optional) | Zapier/Make/n8n recipes (45), permission-based campaigns (39) | Consent/suppression, budget, dry run, no unauthorized external sends |
-| 7D (optional) | Authenticated read-only MCP (43), compatible client tests (49) | Scoped reads only, OAuth, tool schema and prompt-injection tests; no sensitive data |
-| 7E (optional) | Approved limited MCP writes, remaining P2/P3 connectors based on demand | Exact human approval, one-time execution, reauthorization, provider-specific tests |
-
-All new modules must pass doc 49 relevant tests. Core launch may precede optional provider integration and MCP; no untested features labelled complete. Update `BUILD-STATUS.md` and `DECISIONS.md` with actual test evidence, costs and approved flags. The proposed technology defaults are not proof of deployability.

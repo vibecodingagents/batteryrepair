@@ -1,7 +1,7 @@
 # 32 — Transactional, in-app and optional marketing notifications
 
 ## Channels and routing
-In-app inbox is canonical operational notification; email (Resend), SMS (MSG91), WhatsApp Business Cloud API are optional providers. Customer preferences choose allowed verified channels; consent for marketing is separate from necessary service communications. Verify WhatsApp opt-in, current approved template/category rules and fees. Do not treat an inquiry or vendor referral as marketing permission. Auth OTP uses separate short-lived path (docs 29–31).
+In-app inbox is canonical operational notification; email (Resend), SMS (MSG91), WhatsApp Business Cloud API are optional providers. Customer preferences choose allowed verified channels; consent for marketing is separate from necessary service communications. Verify WhatsApp opt-in, current approved template/category rules and fees. Do not treat an inquiry or vendor referral as marketing permission. Future auth OTP uses separate short-lived path (docs 29–31, 50); no OTP dispatch at launch. Transactional verification links and password resets remain active once approved.
 
 | Business event | Audience | Default delivery |
 |---|---|---|
@@ -21,3 +21,9 @@ Notification bell, unread count, filters, mark read, preferences; admin template
 
 ## Tests
 Duplicate event, worker restart, uncertain provider acceptance, out-of-order callback, unsubscribed contact, suspended vendor, consent withdrawal before dispatch, channel disabled, budget exceeded, DST/timezone (IST), and no PII in logs. Provider docs: https://developers.facebook.com/docs/whatsapp/cloud-api/ ; https://resend.com/docs ; https://docs.msg91.com/
+
+V4.1: in-app + approved transactional email are launch channels; SMS and WhatsApp notification channels may remain disabled independently of login methods. Enabling notifications does not enable OTP or vice versa.
+
+
+## V4.3 support, operations and future channels
+Asset handover, support-case deadlines and receipt/evidence review use existing canonical records, current recipient permissions and durable delivery rules; no new channel is implied active. Sensitive asset serials, diagnostic evidence and supplier costs stay out of notification previews. Doc 60 requires independent operational alerts when the app/database/scheduler or ordinary sender fails, in addition to this inbox. Phone-only customer assistance in doc 50 does not authorize SMS/WhatsApp, prove phone ownership or bypass delivery consent. New channels follow doc 61 dependencies and the existing provider-specific release gate.
