@@ -2,18 +2,38 @@
 
 - **Kit version:** 4.3 (merged from `main` on 2026-11-30; Phase 0 below was built against v4.0 and remains valid — only docs changed).
 - **Selected release profile (planning target):** BANGALORE-REPAIR (doc 13 default). VENDOR-REFERRALS and STORE-CHECKOUT stay Planned behind their own gates.
-- **Current gate:** PUBLIC-CATALOGUE — local implementation complete (see "PUBLIC-CATALOGUE evidence"); remaining items need owner input or staging. CORE-FOUNDATION, AUTH-FOUNDATION and MONETIZATION-BASELINE are complete locally; staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
-- **Last updated:** 2026-11-30
-- **Next step:** INQUIRY-CRM (Phase 2): repair/quote/fleet enquiry forms, guest submission, canonical lead, staff inbox and follow-up.
+- **Current gate:** INQUIRY-CRM — local implementation complete (see "INQUIRY-CRM evidence"); remaining items need owner input or staging. CORE-FOUNDATION, AUTH-FOUNDATION, MONETIZATION-BASELINE and PUBLIC-CATALOGUE are complete locally; staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
+- **Last updated:** 2026-12-01
+- **Next step:** WORKSHOP (Phase 2 continued): convert a qualified in-house lead into a booking/job, intake checklist, diagnosis, quote approval and job status timeline (docs 08, 57).
 
 ## v4.3 gate mapping
 | v4.3 gate | Status | Notes |
 |---|---|---|
-| CORE-FOUNDATION | ✅ local · ⏳ staging | Doc 61 capability registry done (see below). Open: isolated **staging** D1/R2/cron proof (needs approval); generic outbox helper arrives with its first producer (INQUIRY-CRM). |
+| CORE-FOUNDATION | ✅ local · ⏳ staging | Doc 61 capability registry done (see below). Notification outbox + in-app delivery job arrived with INQUIRY-CRM. Open: isolated **staging** D1/R2/cron proof (needs approval). |
 | AUTH-FOUNDATION | ✅ local · ⏳ staging | See "AUTH-FOUNDATION evidence" below. Not yet: live Resend adapter, real Turnstile widget, readiness-approval operator command, remote owner-grant procedure, real Google test (no credentials), reviewed privileged recovery rehearsal (D-020). |
 | PUBLIC-CATALOGUE | ✅ local · ⏳ owner input/staging | See "PUBLIC-CATALOGUE evidence". Waiting on: real business details and coverage, policies (owner chose to add privacy policy later), GTM container for a staging test, staging run. |
+| INQUIRY-CRM | ✅ local · ⏳ owner input/staging | See "INQUIRY-CRM evidence". Waiting on: approved service-notice text, verified business hours for the SLA clock, Turnstile widget keys, named intake staff. Guest-enquiry claim into an account and external notification channels stay Planned. |
 | MONETIZATION-BASELINE | ✅ local | See "MONETIZATION-BASELINE evidence". Sponsor/affiliate/reporting tables and adapters stay Planned under their own gates. |
 | Gate 0A (OTP) | **Retired** | Doc 50 supersedes it. Email/SMS/WhatsApp OTP are now AUTH-EMAIL-OTP / AUTH-SMS-OTP / AUTH-WHATSAPP-OTP expansion gates; no MSG91/WhatsApp account is needed for launch. |
+
+## INQUIRY-CRM evidence (2026-12-01)
+| Requirement (docs 08, 09, 10, 17, 33–35, 50) | Implementation | Test evidence |
+|---|---|---|
+| Repair, quote and fleet enquiry forms; guest submission | One accessible 5-step React form on `/book-repair`, `/request-quote` (optional `?product=`), `/fleet-services`; focus moves to each step heading; field errors linked by `aria-describedby`; honeypot; no PII in analytics | `tests/e2e/enquiry.spec.ts` (mobile 360 + desktop) |
+| Canonical lead, idempotent and race-safe | `POST /api/v1/leads`: same-origin, 8 KB cap, Turnstile (synthetic locally), strict zod schema, Indian mobile → E.164, idempotency key replay before rate limits, unique-key race fallback; one D1 batch writes lead, restricted contact, consents, event, SLA task, in-app outbox and analytics outbox | `tests/integration/leads-intake.test.ts` (12 + 1 tests incl. 3 concurrent retries → 1 lead) |
+| Coverage-based eligibility, safety screen | Repair outside active coverage becomes `unserved`; any hazard flag → urgent priority, 30-minute SLA, pickup coerced to "unsure", emergency guidance (112) shown; no DIY instructions | intake + E2E safety test |
+| Consent and referral separation | Service notice (versioned draft), marketing opt-in and referral *interest* recorded append-only (triggers); interest never authorizes vendor disclosure | intake tests (append-only, scopes) |
+| Guest isolation (doc 50) | Scoped `br_guest` session with exact `lead:view_confirmation` grant; `/enquiry-received` fetches details from an owner-only API; reference never in the URL; unknown/unauthorized identical 404 | intake tests + E2E second-browser check |
+| Guest booking policy | `auth_guest_booking` now implemented; effective only when abuse protection is ready; intake denies guests when off (`sign_in_required`), signed-in customers unaffected; page shows sign-in prompt | `auth-policy.test.ts`, intake gate test, `capabilities.test.ts` |
+| Staff inbox | `/admin/leads`: masked list (phone/email), filters (status, type, urgent, overdue, reference), urgent-first ordering; explicit `leads.intake` grant + MFA-assured admin session on every read/write | `tests/integration/leads-crm.test.ts` (10 tests), foundation E2E |
+| Audited contact reveal | Full phone/email only after a same-origin POST that writes `lead.contact_revealed` audit first | crm tests + E2E |
+| Lifecycle | Version-guarded transitions per reviewed matrix; lost needs a reason code, spam/reopen a note, duplicate an existing original; terminal states cancel open tasks; referral states unavailable until VENDOR-REFERRALS | crm tests incl. 3 concurrent edits → exactly 1 wins |
+| Follow-up and SLA | Contact attempts (phone/email/manual WhatsApp/in person) close the first-contact task; no answer/voicemail schedules one follow-up (4 business hours); first-contact task cannot be ticked without an attempt; business hours Mon–Sat 09:30–18:30 IST (proposed) | crm tests, `tests/unit/leads.test.ts` |
+| Dashboard metric (doc 17) | `/admin`: open, new today, urgent open, overdue first contact; `lead_received_to_first_attempt_ms` p50/p90 with sample size and awaiting count, one duration per canonical lead, duplicates/spam excluded, never imputed | crm metric test |
+| Notifications | In-app outbox delivery job (`notifications.deliver`, every 5 min, leased, max 50 rows) fans out to current `leads.intake` holders with active profile and staff/admin membership; PII-free titles; external channels never claimed; `/admin/notifications` (own items only) | `tests/integration/notifications.test.ts`, `jobs.test.ts` |
+| Customer view | `/my-account/enquiries` lists only the signed-in customer's own enquiries with customer-facing status | notifications test file |
+
+Not built (Planned, with dependency): verified claim of guest enquiries into an account (doc 50 claim flow), email/SMS/WhatsApp notifications (doc 31/32 adapters + approval), configurable business hours/SLA settings UI, granular `lead.assign`/`lead.contact.read` split (D-025), branch-scoped staff portal for intake agents, CRM opportunity/quote objects (docs 33–35, with WORKSHOP), contact form and unserved-area waitlist page.
 
 ## PUBLIC-CATALOGUE evidence (2026-11-30)
 | Requirement (doc 13) | Implementation | Test evidence |
@@ -151,10 +171,10 @@
 3. Business facts remain unverified (legal entity, branch addresses, coverage, pricing): all location fixtures are draft/demo; nothing is published.
 
 ## Feature flags (local / staging / production)
-All 19 environment flags are **off** (`FEATURE_FLAGS=""`); external-effect flags cannot be enabled in local/test. Customer auth methods moved to the doc 50 policy: desired defaults seeded per doc 50; effective locally = email/password, verification, reset; Google off (not configured); guest booking/checkout blocked (features not built); all OTP Planned/off. No staging/production environments are configured.
+All 19 environment flags are **off** (`FEATURE_FLAGS=""`); external-effect flags cannot be enabled in local/test. Customer auth methods moved to the doc 50 policy: desired defaults seeded per doc 50; effective locally = email/password, verification, reset; Google off (not configured); guest booking effective locally (abuse protection synthetic), outside local/test it needs Turnstile keys; guest checkout blocked (STORE-CHECKOUT); all OTP Planned/off. No staging/production environments are configured.
 
 ## Next step
-INQUIRY-CRM (Phase 2).
+WORKSHOP: booking/job from a qualified in-house lead, intake checklist and custody record (doc 57), diagnosis, quote approval, job timeline.
 
 ## Owner inputs and when they are needed
 | Input | Needed for | When |
@@ -165,4 +185,7 @@ INQUIRY-CRM (Phase 2).
 | Search Console domain verification (DNS access) | SEO monitoring | At production launch |
 | Privacy policy and other policies | Public policy pages; prerequisite for enabling third-party analytics | Owner will add later; before CORE-RELEASE |
 | Real business details, coverage, prices (doc 60) | Publishing real pages | Before CORE-RELEASE |
+| Approved enquiry service-notice wording (currently draft `2026-12-draft-1`) | Collecting real enquiries | Before PUBLIC-INQUIRY launch |
+| Verified business hours (SLA clock; proposed Mon–Sat 09:30–18:30 IST) and first-contact target (proposed 2 business hours, 30 min urgent) | Staff SLA and overdue alerts | Before PUBLIC-INQUIRY launch |
+| Named intake staff to receive the `leads.intake` grant | Staff inbox access | Before PUBLIC-INQUIRY launch |
 | Resend domain, Turnstile keys, Google OAuth credentials | Customer auth on staging/production | Before staging UAT | Before staging UAT: Resend adapter, Turnstile widget, readiness-approval operator command (D-020).

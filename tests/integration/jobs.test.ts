@@ -46,6 +46,7 @@ describe("scheduled worker leases (doc 26)", () => {
     ).toBeNull();
     expect(await runScheduled("*/5 * * * *", env, "w3")).toEqual([
       { jobKey: "system.heartbeat", status: "skipped" },
+      { jobKey: "notifications.deliver", status: "succeeded" },
     ]);
   });
 

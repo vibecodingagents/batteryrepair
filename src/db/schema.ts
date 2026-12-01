@@ -1596,9 +1596,13 @@ export const inAppNotifications = sqliteTable(
     kind: text("kind").notNull(),
     title: text("title").notNull(),
     linkPath: text("link_path"),
-    outboxId: text("outbox_id").unique(),
+    /** Fan-out source; one notification per (outbox row, recipient). */
+    outboxId: text("outbox_id"),
     createdAt: integer("created_at").notNull(),
     readAt: integer("read_at"),
   },
-  (t) => [index("in_app_notifications_user_idx").on(t.userId, t.readAt)],
+  (t) => [
+    index("in_app_notifications_user_idx").on(t.userId, t.readAt),
+    uniqueIndex("in_app_notifications_outbox_user_uq").on(t.outboxId, t.userId),
+  ],
 );

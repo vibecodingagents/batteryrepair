@@ -6,6 +6,7 @@
  */
 import { acquireLease, finishLease } from "../../src/domains/jobs/lease";
 import { createLogger } from "../../src/lib/logging";
+import { deliverInApp } from "../../src/domains/notifications/in-app";
 import { purgeExpiredBuckets } from "../../src/lib/security/rate-limit";
 
 export interface JobsEnv {
@@ -18,6 +19,11 @@ type Task = (env: JobsEnv) => Promise<number>;
 const TASKS: Record<string, Task> = {
   /** Smoke task: proves cron → D1 lease → bounded work → fenced finish. */
   "system.heartbeat": async () => 0,
+  /** In-app channel only; at most 50 outbox rows per run. External channels stay off. */
+  "notifications.deliver": async (env) => {
+    const r = await deliverInApp(env.DB, { limit: 50 });
+    return r.delivered + r.suppressed + r.dead + r.retried;
+  },
   /** Bounded: at most 500 buckets and 500 guest sessions per run. */
   "auth.cleanup": async (env) => {
     const now = Date.now();
@@ -32,7 +38,7 @@ const TASKS: Record<string, Task> = {
 };
 
 const CRON_TO_JOBS: Record<string, string[]> = {
-  "*/5 * * * *": ["system.heartbeat"],
+  "*/5 * * * *": ["system.heartbeat", "notifications.deliver"],
   "17 * * * *": ["auth.cleanup"],
 };
 

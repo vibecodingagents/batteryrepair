@@ -5,6 +5,7 @@ import SignOutButton from "../../components/react/SignOutButton";
 import { env } from "cloudflare:workers";
 import { loadPermissions } from "../../domains/catalogue/admin";
 import { inboxSummary } from "../../domains/leads/crm";
+import { listMyNotifications } from "../../domains/notifications/in-app";
 const denied = enforcePortal(Astro, "admin");
 if (denied) return denied;
 const actor = Astro.locals.actor!;
@@ -12,6 +13,7 @@ const canLeads = (await loadPermissions(env.DB, actor.userId)).has("leads.intake
 const summary = canLeads
   ? await inboxSummary(env.DB, actor, { cohortStart: Date.now() - 30 * 86400_000 })
   : null;
+const { unread } = await listMyNotifications(env.DB, actor.userId, 1);
 const mins = (ms: number | null) => (ms === null ? "—" : `${Math.round(ms / 60_000)} min`);
 ---
 
@@ -61,6 +63,11 @@ const mins = (ms: number | null) => (ms === null ? "—" : `${Math.round(ms / 60
     <li>
       <a class="text-brand underline" href="/admin/settings/authentication">
         Authentication Settings
+      </a>
+    </li>
+    <li>
+      <a class="text-brand underline" href="/admin/notifications">
+        Notifications ({unread} unread)
       </a>
     </li>
     {canLeads && (

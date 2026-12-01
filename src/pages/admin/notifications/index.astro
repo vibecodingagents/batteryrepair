@@ -1,0 +1,76 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import { listMyNotifications, markRead } from "../../../domains/notifications/in-app";
+import { enforcePortal } from "../../../lib/http/portal";
+import { sameOrigin } from "../../../lib/http/guards";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+const { actor, config } = Astro.locals;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+if (Astro.request.method === "POST") {
+  if (!sameOrigin(Astro.request, config.appBaseUrl))
+    return new Response("Forbidden", { status: 403 });
+  const form = await Astro.request.formData();
+  const id = String(form.get("id") ?? "");
+  await markRead(env.DB, actor!.userId, /^[0-9a-f-]{36}$/.test(id) ? id : null);
+  return Astro.redirect("/admin/notifications", 303);
+}
+const { items, unread } = await listMyNotifications(env.DB, actor!.userId);
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+---
+
+<Private title="Notifications" portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    › Notifications
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">Notifications</h1>
+  <p class="mt-1" role="status" data-testid="unread-count">
+    {unread} unread
+  </p>
+  {unread > 0 && (
+    <form method="post" class="mt-2">
+      <button class="min-h-11 rounded border border-graphite px-4">Mark all as read</button>
+    </form>
+  )}
+  {items.length === 0 ? (
+    <p class="mt-4">No notifications yet.</p>
+  ) : (
+    <ul class="mt-4 space-y-2">
+      {items.map((n) => (
+        <li
+          class={`flex flex-wrap items-center gap-3 rounded bg-white p-3 ${n.read ? "" : "border-l-4 border-brand"}`}
+          data-testid="notification"
+        >
+          <span class="flex-1">
+            {n.linkPath ? (
+              <a class="underline" href={n.linkPath}>
+                {n.title}
+              </a>
+            ) : (
+              n.title
+            )}
+            <span class="block text-sm">
+              {fmt(n.createdAt)}
+              {n.read ? "" : " · unread"}
+            </span>
+          </span>
+          {!n.read && (
+            <form method="post">
+              <input type="hidden" name="id" value={n.id} />
+              <button class="min-h-11 underline">Mark read</button>
+            </form>
+          )}
+        </li>
+      ))}
+    </ul>
+  )}
+</Private>
