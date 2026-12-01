@@ -1,0 +1,26 @@
+---
+const p = Astro.url.searchParams;
+const MESSAGES: Record<string, string> = {
+  forbidden: "You do not have permission for this action.",
+  invalid: "Some details are missing or not valid. Check the required fields and try again.",
+  not_found: "That record does not exist or is outside your branch.",
+  transition_not_allowed: "That change is not allowed in the current status.",
+  stale: "The record changed in the meantime. Review the latest details and try again.",
+  blocked_by_hold: "An active hold blocks this action.",
+  conflict: "This already exists or the item is not available for this action.",
+  branch_not_ready: "That branch is not verified for bookings yet.",
+  paused: "New bookings and check-ins are paused by the operator.",
+};
+const error = p.get("error");
+---
+
+{p.get("ok") && (
+  <p role="status" class="mb-4 rounded border-l-4 border-brand bg-white p-3">
+    Saved.
+  </p>
+)}
+{error && (
+  <p role="alert" class="mb-4 rounded border-l-4 border-danger bg-white p-3">
+    {MESSAGES[error] ?? "Action failed."}
+  </p>
+)}

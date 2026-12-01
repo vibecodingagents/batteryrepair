@@ -326,13 +326,24 @@ export const CAPABILITIES: CapabilityDef[] = [
     label: "Workshop jobs, diagnostics and quotes",
     domain: "repair",
     ownerRole: "admin",
-    ...PLANNED,
     specRefs: ["08", "09", "57"],
     gate: "WORKSHOP",
     releaseProfiles: ["BANGALORE-REPAIR"],
     dependencies: ["crm.inbox"],
-    pauseBehavior: "Stop new intake; in-custody assets keep their handover path.",
-    nextAction: "Phase 4.",
+    lifecycle: "in_development",
+    implementationVersion: "workshop-1",
+    pauseBehavior:
+      "Stop new bookings and intake; in-custody assets keep their hold and handover path.",
+    evidence: ["tests/integration/workshop-intake.test.ts", "tests/e2e/workshop.spec.ts"],
+    nextAction:
+      "Slice 1 (booking, intake, custody, holds) built. Next: diagnosis, versioned quotes and approval; then work, QA and handover. Physical intake needs a verified branch and approved operating requirements (doc 60).",
+    evaluate: ({ config }) =>
+      config.appEnv === "local" || config.appEnv === "test"
+        ? { status: "enabled" }
+        : {
+            status: "needs_configuration",
+            reason: "Verify a branch, its service capability and operating requirements (doc 60)",
+          },
   },
   {
     key: "support.cases",

@@ -1,0 +1,199 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../../layouts/Private.astro";
+import WorkshopFlash from "../../../../components/astro/WorkshopFlash.astro";
+import { WorkshopError } from "../../../../domains/workshop/access";
+import { getAsset } from "../../../../domains/workshop/queries";
+import { HOLD_REASONS, HOLD_TYPES } from "../../../../domains/workshop/rules";
+import { enforcePortal } from "../../../../lib/http/portal";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+let a;
+try {
+  a = await getAsset(env.DB, Astro.locals.actor, Astro.params.tag ?? "");
+} catch (err) {
+  if (err instanceof WorkshopError) return new Response("Forbidden", { status: 403 });
+  throw err;
+}
+if (!a) return new Response("Not found", { status: 404 });
+const label = (s: string | null) => (s ?? "—").replaceAll("_", " ");
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+const input = "min-h-11 rounded border border-black/30 px-2";
+const action = "/api/v1/admin/repairs/actions";
+---
+
+<Private title={`Battery ${a.tag}`} portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    ›{" "}
+    <a class="underline" href="/admin/repairs">
+      Repairs
+    </a>{" "}
+    ›{" "}
+    <a class="underline" href="/admin/repairs/assets">
+      Battery register
+    </a>{" "}
+    › {a.tag}
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">
+    Battery <span class="font-mono">{a.tag}</span>
+    {a.isDemo && <span class="ml-2 rounded bg-black/10 px-2 text-sm">DEMO</span>}
+  </h1>
+  <p class="mt-1 text-sm">The tag is our internal reference, not a manufacturer serial.</p>
+  <div class="mt-3">
+    <WorkshopFlash />
+  </div>
+  <div class="mt-4 grid gap-6 lg:grid-cols-2">
+    <section aria-labelledby="h-identity" class="rounded bg-white p-4">
+      <h2 id="h-identity" class="text-lg font-semibold">
+        Identity and custody
+      </h2>
+      <dl class="mt-2 grid grid-cols-[9rem_1fr] gap-1">
+        <dt>Type</dt>
+        <dd>{label(a.kind)}</dd>
+        <dt>Manufacturer</dt>
+        <dd>{a.manufacturer ?? "Unknown"}</dd>
+        <dt>Serial</dt>
+        <dd class="font-mono" data-testid="asset-serial">
+          {a.serial ?? "Unknown"}
+        </dd>
+        <dt>Identity status</dt>
+        <dd data-testid="asset-identity">{label(a.identificationStatus)}</dd>
+        <dt>Vehicle</dt>
+        <dd>{a.vehicle ?? "Not specified"}</dd>
+        <dt>Owner</dt>
+        <dd>{a.ownerKind === "customer" ? "Customer property" : label(a.ownerKind)}</dd>
+        <dt>Custody</dt>
+        <dd>
+          {label(a.custodyState)}
+          {a.branch && ` · ${a.branch}`}
+          {a.storageLocation && ` · ${a.storageLocation}`}
+        </dd>
+      </dl>
+      <h3 class="mt-3 font-semibold">Linked work</h3>
+      <ul class="text-sm">
+        {a.jobs.map((j) => (
+          <li>
+            <a class="font-mono underline" href={`/admin/repairs/${j.bookingReference}`}>
+              {j.bookingReference}
+            </a>{" "}
+            — {label(j.role)} · job {label(j.jobStatus)}
+          </li>
+        ))}
+      </ul>
+      <h3 class="mt-3 font-semibold">Intake records</h3>
+      <ul class="text-sm">
+        {a.intakes.map((i) => (
+          <li>
+            {fmt(i.receivedAt)} — {label(i.condition)}; accessories:{" "}
+            {i.accessories.length ? i.accessories.map(label).join(", ") : "none"}; handed over by{" "}
+            {label(i.handedOverBy)}; received by {i.receivedBy}
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section aria-labelledby="h-holds" class="rounded bg-white p-4">
+      <h2 id="h-holds" class="text-lg font-semibold">
+        Holds
+      </h2>
+      <p class="text-sm">
+        Each hold is released separately with review evidence. Releasing one hold does not release
+        another.
+      </p>
+      <ul class="mt-2 space-y-3" data-testid="asset-holds">
+        {a.holds.length === 0 && <li class="text-sm">No holds.</li>}
+        {a.holds.map((h) => (
+          <li class="text-sm">
+            <span class={h.state === "active" ? "font-semibold text-danger" : ""}>
+              {label(h.type)}: {label(h.reason)} — {h.state}
+            </span>
+            <span class="block">
+              Placed {fmt(h.placedAt)}
+              {h.placedBy && ` by ${h.placedBy}`}
+              {h.releasedAt && ` · released ${fmt(h.releasedAt)}: ${h.releaseReason}`}
+            </span>
+            {h.state === "active" &&
+              a.canReleaseHold &&
+              (h.type !== "identity" || a.canReviewIdentity) && (
+                <form method="post" action={action} class="mt-1 flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="action" value="release_hold" />
+                  <input type="hidden" name="tag" value={a.tag} />
+                  <input type="hidden" name="holdId" value={h.id} />
+                  <input type="hidden" name="holdVersion" value={h.version} />
+                  <input type="hidden" name="assetVersion" value={a.version} />
+                  <label class="flex flex-col">
+                    Review outcome
+                    <input name="reason" required maxlength="300" class={input} />
+                  </label>
+                  <label class="flex flex-col">
+                    Evidence reference
+                    <input name="evidenceRef" required maxlength="120" class={input} />
+                  </label>
+                  <button class="min-h-11 rounded border border-graphite px-3">
+                    Release this hold
+                  </button>
+                </form>
+              )}
+          </li>
+        ))}
+      </ul>
+      {a.canPlaceHold && (
+        <form method="post" action={action} class="mt-4 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="action" value="place_hold" />
+          <input type="hidden" name="tag" value={a.tag} />
+          <input type="hidden" name="assetVersion" value={a.version} />
+          <label class="flex flex-col text-sm">
+            Hold type
+            <select name="type" class={input}>
+              {HOLD_TYPES.map((t) => (
+                <option value={t}>{label(t)}</option>
+              ))}
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Reason
+            <select name="reason" class={input}>
+              {HOLD_TYPES.flatMap((t) =>
+                HOLD_REASONS[t].map((r) => (
+                  <option value={r}>
+                    {label(t)}: {label(r)}
+                  </option>
+                )),
+              )}
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Evidence reference (optional)
+            <input name="evidenceRef" maxlength="120" class={input} />
+          </label>
+          <button class="min-h-11 rounded border border-graphite px-4">Place hold</button>
+        </form>
+      )}
+    </section>
+  </div>
+
+  <section aria-labelledby="h-custody" class="mt-6 rounded bg-white p-4">
+    <h2 id="h-custody" class="text-lg font-semibold">
+      Custody history
+    </h2>
+    <ol class="mt-2 space-y-1 text-sm" data-testid="custody-history">
+      {a.custody.map((c) => (
+        <li>
+          #{c.sequence} {fmt(c.at)} — {label(c.type)}
+          {c.to && ` → ${c.to}`}
+          {c.reason && ` (${label(c.reason)})`}
+          {c.actor && ` by ${c.actor}`}
+        </li>
+      ))}
+    </ol>
+  </section>
+</Private>

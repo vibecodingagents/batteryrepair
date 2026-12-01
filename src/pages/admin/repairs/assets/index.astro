@@ -1,0 +1,83 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../../layouts/Private.astro";
+import { WorkshopError } from "../../../../domains/workshop/access";
+import { listAssets } from "../../../../domains/workshop/queries";
+import { enforcePortal } from "../../../../lib/http/portal";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+let rows;
+try {
+  rows = await listAssets(env.DB, Astro.locals.actor);
+} catch (err) {
+  if (err instanceof WorkshopError) return new Response("Forbidden", { status: 403 });
+  throw err;
+}
+const label = (s: string | null) => (s ?? "—").replaceAll("_", " ");
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+---
+
+<Private title="Battery register" portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    ›{" "}
+    <a class="underline" href="/admin/repairs">
+      Repairs
+    </a>{" "}
+    › Battery register
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">Battery register</h1>
+  <p class="mt-1 text-sm">
+    Individual physical batteries received for work. Customer property is not stock and is never
+    offered for sale.
+  </p>
+  {rows.length === 0 ? (
+    <p class="mt-4">No batteries recorded yet.</p>
+  ) : (
+    <div class="mt-3 overflow-x-auto">
+      <table class="w-full min-w-[640px] text-left text-sm">
+        <thead>
+          <tr class="border-b border-black/20">
+            <th class="p-2">Tag</th>
+            <th class="p-2">Type</th>
+            <th class="p-2">Identity</th>
+            <th class="p-2">Owner</th>
+            <th class="p-2">Custody</th>
+            <th class="p-2">Branch</th>
+            <th class="p-2">Active holds</th>
+            <th class="p-2">Updated</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr class="border-b border-black/10" data-testid="asset-row">
+              <td class="p-2">
+                <a class="font-mono underline" href={`/admin/repairs/assets/${r.tag}`}>
+                  {r.tag}
+                </a>
+                {r.isDemo && <span class="ml-1 rounded bg-black/10 px-1 text-xs">DEMO</span>}
+              </td>
+              <td class="p-2">{label(r.kind)}</td>
+              <td class="p-2">{label(r.identificationStatus)}</td>
+              <td class="p-2">{label(r.ownerKind)}</td>
+              <td class="p-2">{label(r.custodyState)}</td>
+              <td class="p-2">{r.branch ?? "—"}</td>
+              <td class="p-2">
+                {r.activeHolds > 0 ? <strong class="text-danger">{r.activeHolds}</strong> : 0}
+              </td>
+              <td class="p-2">{fmt(r.updatedAt)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</Private>

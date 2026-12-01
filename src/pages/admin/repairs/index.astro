@@ -1,0 +1,106 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import WorkshopFlash from "../../../components/astro/WorkshopFlash.astro";
+import { WorkshopError } from "../../../domains/workshop/access";
+import { listRepairs } from "../../../domains/workshop/queries";
+import { enforcePortal } from "../../../lib/http/portal";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const view = Astro.url.searchParams.get("view") === "all" ? "all" : "open";
+let rows;
+try {
+  rows = await listRepairs(env.DB, Astro.locals.actor, { view });
+} catch (err) {
+  if (err instanceof WorkshopError) return new Response("Forbidden", { status: 403 });
+  throw err;
+}
+const label = (s: string | null) => (s ?? "—").replaceAll("_", " ");
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+---
+
+<Private title="Repairs" portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    › Repairs
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">Repairs</h1>
+  <p class="mt-1">
+    Bookings are created from qualified leads.{" "}
+    <a class="underline" href="/admin/repairs/assets">
+      Battery register
+    </a>
+  </p>
+  <div class="mt-3">
+    <WorkshopFlash />
+  </div>
+  <p class="mt-2 text-sm">
+    {view === "open" ? (
+      <>
+        Showing open work ·{" "}
+        <a class="underline" href="/admin/repairs?view=all">
+          show all
+        </a>
+      </>
+    ) : (
+      <>
+        Showing all ·{" "}
+        <a class="underline" href="/admin/repairs">
+          show open only
+        </a>
+      </>
+    )}
+  </p>
+  {rows.length === 0 ? (
+    <p class="mt-4">No repairs to show.</p>
+  ) : (
+    <div class="mt-3 overflow-x-auto">
+      <table class="w-full min-w-[720px] text-left text-sm">
+        <thead>
+          <tr class="border-b border-black/20">
+            <th class="p-2">Booking</th>
+            <th class="p-2">Branch</th>
+            <th class="p-2">Booking status</th>
+            <th class="p-2">Job status</th>
+            <th class="p-2">Appointment</th>
+            <th class="p-2">Technician</th>
+            <th class="p-2">Updated</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr class="border-b border-black/10" data-testid="repair-row">
+              <td class="p-2">
+                <a class="font-mono underline" href={`/admin/repairs/${r.reference}`}>
+                  {r.reference}
+                </a>
+                {r.urgent && <strong class="ml-1 text-danger">Urgent</strong>}
+                {r.isDemo && <span class="ml-1 rounded bg-black/10 px-1 text-xs">DEMO</span>}
+              </td>
+              <td class="p-2">{r.branch}</td>
+              <td class="p-2">{label(r.bookingStatus)}</td>
+              <td class="p-2">
+                {r.jobStatus === "safety_hold" ? (
+                  <strong class="text-danger">safety hold</strong>
+                ) : (
+                  label(r.jobStatus)
+                )}
+              </td>
+              <td class="p-2">{r.scheduledAt ? fmt(r.scheduledAt) : "—"}</td>
+              <td class="p-2">{r.technician ?? "—"}</td>
+              <td class="p-2">{fmt(r.updatedAt)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</Private>

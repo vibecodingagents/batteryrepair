@@ -11,6 +11,8 @@ import {
 } from "../../../domains/leads/crm";
 import { enforcePortal } from "../../../lib/http/portal";
 import { sameOrigin } from "../../../lib/http/guards";
+import { loadPermissions } from "../../../domains/catalogue/admin";
+import { eligibleBranches } from "../../../domains/workshop/bookings";
 const denied = enforcePortal(Astro, "admin");
 if (denied) return denied;
 const reference = Astro.params.reference ?? "";
@@ -36,6 +38,11 @@ try {
   else throw err;
 }
 if (!lead) return new Response("Not found", { status: 404 });
+const canBook = (await loadPermissions(env.DB, actor!.userId)).has("repairs.manage");
+const booking = await env.DB.prepare("SELECT reference FROM repair_bookings WHERE lead_id = ?")
+  .bind(lead.id)
+  .first<{ reference: string }>();
+const branches = canBook && !booking ? await eligibleBranches(env.DB, config) : [];
 
 const MESSAGES: Record<string, string> = {
   forbidden: "You do not have permission for this action.",
@@ -211,6 +218,52 @@ const input = "min-h-11 rounded border border-black/30 px-2";
           </form>
         )}
     </section>
+
+    {(booking ||
+      (canBook && ["qualified", "in_house"].includes(lead.status) && lead.kind !== "quote")) && (
+      <section aria-labelledby="h-booking" class="rounded bg-white p-4">
+        <h2 id="h-booking" class="text-lg font-semibold">
+          Workshop booking
+        </h2>
+        {booking ? (
+          <p class="mt-2">
+            Booking{" "}
+            <a
+              class="font-mono underline"
+              href={`/admin/repairs/${booking.reference}`}
+              data-testid="lead-booking"
+            >
+              {booking.reference}
+            </a>
+          </p>
+        ) : branches.length === 0 ? (
+          <p class="mt-2 text-sm">No branch is verified for bookings yet.</p>
+        ) : (
+          <form
+            method="post"
+            action="/api/v1/admin/repairs/actions"
+            class="mt-2 flex flex-wrap items-end gap-2"
+          >
+            <input type="hidden" name="action" value="create_booking" />
+            <input type="hidden" name="leadReference" value={lead.reference} />
+            <input type="hidden" name="leadVersion" value={lead.version} />
+            <label class="flex flex-col text-sm">
+              Branch
+              <select name="branchId" class={input}>
+                {branches.map((b) => (
+                  <option value={b.id}>
+                    {b.name} ({b.city})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+              Create repair booking
+            </button>
+          </form>
+        )}
+      </section>
+    )}
 
     <section aria-labelledby="h-attempt" class="rounded bg-white p-4">
       <h2 id="h-attempt" class="text-lg font-semibold">

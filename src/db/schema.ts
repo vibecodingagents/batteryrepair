@@ -1261,6 +1261,20 @@ export const PERMISSIONS = [
   "coverage.edit",
   "analytics.read",
   "leads.intake",
+  // WORKSHOP (docs 08, 57, 58): granular, explicit grants on top of role/branch scope.
+  "repairs.manage",
+  "repairs.diagnose",
+  "repairs.qa",
+  "quotes.manage",
+  "asset.read",
+  "asset.intake",
+  "asset.identity.review",
+  "asset.hold.place",
+  "asset.hold.release",
+  "asset.transfer",
+  "asset.disposition.approve",
+  "cases.manage",
+  "cases.remedy.approve",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -1280,7 +1294,7 @@ export const userPermissions = sqliteTable(
     uniqueIndex("user_permissions_uq").on(t.userId, t.permission),
     check(
       "user_permissions_permission_ck",
-      sql`${t.permission} in ('catalogue.edit','catalogue.publish','fitment.review','coverage.edit','analytics.read','leads.intake')`,
+      sql`${t.permission} in ('catalogue.edit','catalogue.publish','fitment.review','coverage.edit','analytics.read','leads.intake','repairs.manage','repairs.diagnose','repairs.qa','quotes.manage','asset.read','asset.intake','asset.identity.review','asset.hold.place','asset.hold.release','asset.transfer','asset.disposition.approve','cases.manage','cases.remedy.approve')`,
     ),
     check("user_permissions_active_ck", sql`${t.active} in (0,1)`),
   ],
@@ -1604,5 +1618,374 @@ export const inAppNotifications = sqliteTable(
   (t) => [
     index("in_app_notifications_user_idx").on(t.userId, t.readAt),
     uniqueIndex("in_app_notifications_outbox_user_uq").on(t.outboxId, t.userId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// WORKSHOP (docs 05, 08, 57). Booking = customer-facing request lifecycle up to
+// check-in; job = physical workshop work from check-in. Customer property never
+// creates inventory rows. Unknown identifiers stay NULL.
+// ---------------------------------------------------------------------------
+export const BOOKING_STATUSES = [
+  "triage",
+  "needs_info",
+  "scheduled",
+  "checked_in",
+  "cancelled",
+  "declined",
+  "no_show",
+] as const;
+
+export const repairBookings = sqliteTable(
+  "repair_bookings",
+  {
+    id: text("id").primaryKey(),
+    reference: text("reference").notNull().unique(),
+    /** At most one booking per lead; rework bookings have no lead (doc 05). */
+    leadId: text("lead_id")
+      .unique()
+      .references(() => leads.id),
+    customerUserId: text("customer_user_id").references(() => user.id),
+    branchId: text("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    serviceId: text("service_id").references(() => services.id),
+    variantId: text("variant_id").references(() => vehicleVariants.id),
+    status: text("status", { enum: BOOKING_STATUSES }).notNull().default("triage"),
+    /** Staff-confirmed appointment (never invented capacity). */
+    scheduledAt: integer("scheduled_at"),
+    closeReason: text("close_reason"),
+    version: integer("version").notNull().default(1),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    isDemo: integer("is_demo").notNull().default(0),
+  },
+  (t) => [
+    index("repair_bookings_branch_status_idx").on(t.branchId, t.status),
+    index("repair_bookings_customer_idx").on(t.customerUserId),
+    check(
+      "repair_bookings_status_ck",
+      sql`${t.status} in ('triage','needs_info','scheduled','checked_in','cancelled','declined','no_show')`,
+    ),
+    check(
+      "repair_bookings_scheduled_ck",
+      sql`${t.status} <> 'scheduled' or ${t.scheduledAt} is not null`,
+    ),
+    check(
+      "repair_bookings_close_ck",
+      sql`${t.status} not in ('cancelled','declined','no_show') or ${t.closeReason} is not null`,
+    ),
+    check("repair_bookings_demo_ck", sql`${t.isDemo} in (0,1)`),
+  ],
+);
+
+export const JOB_STATUSES = [
+  "checked_in",
+  "diagnosing",
+  "quote_pending",
+  "awaiting_approval",
+  "approved",
+  "parts_pending",
+  "repair_in_progress",
+  "quality_check",
+  "ready",
+  "safety_hold",
+  "completed",
+  "cancelled",
+  "declined",
+  "rejected",
+  "expired",
+] as const;
+
+export const repairJobs = sqliteTable(
+  "repair_jobs",
+  {
+    id: text("id").primaryKey(),
+    bookingId: text("booking_id")
+      .notNull()
+      .unique()
+      .references(() => repairBookings.id),
+    branchId: text("branch_id")
+      .notNull()
+      .references(() => branches.id),
+    assignedTechnicianId: text("assigned_technician_id").references(() => user.id),
+    safetyClass: text("safety_class", { enum: ["high_voltage", "low_voltage", "unknown"] })
+      .notNull()
+      .default("unknown"),
+    status: text("status", { enum: JOB_STATUSES }).notNull().default("checked_in"),
+    /** State to return to when a supervisor releases a safety hold. */
+    holdReturnStatus: text("hold_return_status", { enum: JOB_STATUSES }),
+    jobKind: text("job_kind", { enum: ["original", "rework"] })
+      .notNull()
+      .default("original"),
+    parentJobId: text("parent_job_id"),
+    closeReason: text("close_reason"),
+    version: integer("version").notNull().default(1),
+    checkedInAt: integer("checked_in_at").notNull(),
+    completedAt: integer("completed_at"),
+    updatedAt: integer("updated_at").notNull(),
+    isDemo: integer("is_demo").notNull().default(0),
+  },
+  (t) => [
+    index("repair_jobs_branch_status_idx").on(t.branchId, t.status),
+    index("repair_jobs_technician_idx").on(t.assignedTechnicianId, t.status),
+    check(
+      "repair_jobs_status_ck",
+      sql`${t.status} in ('checked_in','diagnosing','quote_pending','awaiting_approval','approved','parts_pending','repair_in_progress','quality_check','ready','safety_hold','completed','cancelled','declined','rejected','expired')`,
+    ),
+    check(
+      "repair_jobs_hold_ck",
+      sql`(${t.status} = 'safety_hold') = (${t.holdReturnStatus} is not null)`,
+    ),
+    check("repair_jobs_kind_ck", sql`${t.jobKind} in ('original','rework')`),
+    check(
+      "repair_jobs_lineage_ck",
+      sql`(${t.jobKind} = 'original' and ${t.parentJobId} is null) or (${t.jobKind} = 'rework' and ${t.parentJobId} is not null and ${t.parentJobId} <> ${t.id})`,
+    ),
+    check(
+      "repair_jobs_safety_ck",
+      sql`${t.safetyClass} in ('high_voltage','low_voltage','unknown')`,
+    ),
+    check(
+      "repair_jobs_close_ck",
+      sql`${t.status} not in ('cancelled','declined','rejected','expired') or ${t.closeReason} is not null`,
+    ),
+    check("repair_jobs_demo_ck", sql`${t.isDemo} in (0,1)`),
+  ],
+);
+
+/** Append-only booking/job timeline; public_message is the only customer-visible text. */
+export const repairEvents = sqliteTable(
+  "repair_events",
+  {
+    id: text("id").primaryKey(),
+    bookingId: text("booking_id")
+      .notNull()
+      .references(() => repairBookings.id),
+    jobId: text("job_id").references(() => repairJobs.id),
+    eventType: text("event_type").notNull(),
+    fromStatus: text("from_status"),
+    toStatus: text("to_status"),
+    actorId: text("actor_id").references(() => user.id),
+    publicMessage: text("public_message"),
+    internalNote: text("internal_note"),
+    occurredAt: integer("occurred_at").notNull(),
+  },
+  (t) => [index("repair_events_booking_idx").on(t.bookingId, t.occurredAt)],
+);
+
+export const ASSET_CUSTODY_STATES = ["in_custody", "in_transfer", "released", "unknown"] as const;
+
+export const batteryAssets = sqliteTable(
+  "battery_assets",
+  {
+    id: text("id").primaryKey(),
+    /** Opaque internal tag; never presented as a manufacturer serial. */
+    internalTag: text("internal_tag").notNull().unique(),
+    kind: text("kind", { enum: ["pack", "module", "serialized_component"] }).notNull(),
+    productId: text("product_id").references(() => products.id),
+    variantId: text("variant_id").references(() => vehicleVariants.id),
+    manufacturer: text("manufacturer"),
+    /** NULL when unreadable/unavailable. Restricted: internal scoped lookup only. */
+    serial: text("serial"),
+    serialNormalized: text("serial_normalized"),
+    identificationStatus: text("identification_status", {
+      enum: ["unknown", "recorded", "reviewed", "disputed"],
+    }).notNull(),
+    ownerKind: text("owner_kind", { enum: ["customer", "business", "unknown"] }).notNull(),
+    ownerUserId: text("owner_user_id").references(() => user.id),
+    /** Guest owner: canonical lead/contact (no placeholder user). */
+    ownerLeadId: text("owner_lead_id").references(() => leads.id),
+    custodyState: text("custody_state", { enum: ASSET_CUSTODY_STATES }).notNull(),
+    currentBranchId: text("current_branch_id").references(() => branches.id),
+    storageLocation: text("storage_location"),
+    activeTransferId: text("active_transfer_id"),
+    activeDispositionId: text("active_disposition_id"),
+    /** Highest custody event sequence; next event = sequence + 1. */
+    custodySequence: integer("custody_sequence").notNull().default(0),
+    version: integer("version").notNull().default(1),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    isDemo: integer("is_demo").notNull().default(0),
+  },
+  (t) => [
+    index("battery_assets_branch_custody_idx").on(t.currentBranchId, t.custodyState),
+    index("battery_assets_serial_idx").on(t.serialNormalized),
+    index("battery_assets_owner_user_idx").on(t.ownerUserId),
+    index("battery_assets_owner_lead_idx").on(t.ownerLeadId),
+    check("battery_assets_kind_ck", sql`${t.kind} in ('pack','module','serialized_component')`),
+    check(
+      "battery_assets_ident_ck",
+      sql`${t.identificationStatus} in ('unknown','recorded','reviewed','disputed')`,
+    ),
+    check(
+      "battery_assets_serial_ck",
+      sql`(${t.serial} is null) = (${t.serialNormalized} is null) and (${t.serial} is not null or ${t.identificationStatus} in ('unknown','disputed'))`,
+    ),
+    check(
+      "battery_assets_owner_ck",
+      sql`(${t.ownerKind} = 'customer' and ((${t.ownerUserId} is null) <> (${t.ownerLeadId} is null))) or (${t.ownerKind} <> 'customer' and ${t.ownerUserId} is null and ${t.ownerLeadId} is null)`,
+    ),
+    check(
+      "battery_assets_custody_ck",
+      sql`${t.custodyState} in ('in_custody','in_transfer','released','unknown')`,
+    ),
+    check(
+      "battery_assets_movement_ck",
+      sql`${t.activeTransferId} is null or ${t.activeDispositionId} is null`,
+    ),
+    check("battery_assets_demo_ck", sql`${t.isDemo} in (0,1)`),
+  ],
+);
+
+export const assetIntakes = sqliteTable(
+  "asset_intakes",
+  {
+    id: text("id").primaryKey(),
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => batteryAssets.id),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => repairJobs.id),
+    receivingBranchId: text("receiving_branch_id")
+      .notNull()
+      .references(() => branches.id),
+    receivedBy: text("received_by")
+      .notNull()
+      .references(() => user.id),
+    receivedAt: integer("received_at").notNull(),
+    conditionCode: text("condition_code", {
+      enum: [
+        "intact",
+        "cosmetic_damage",
+        "physical_damage",
+        "swollen",
+        "leaking",
+        "burnt",
+        "water_exposed",
+      ],
+    }).notNull(),
+    conditionSummary: text("condition_summary"),
+    /** JSON array of allowlisted accessory codes. */
+    accessories: text("accessories").notNull(),
+    handedOverBy: text("handed_over_by", {
+      enum: ["customer", "customer_representative", "staff_pickup"],
+    }).notNull(),
+    ownershipEvidenceRef: text("ownership_evidence_ref"),
+    acknowledgementRef: text("acknowledgement_ref"),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    version: integer("version").notNull().default(1),
+  },
+  (t) => [
+    index("asset_intakes_asset_idx").on(t.assetId),
+    uniqueIndex("asset_intakes_job_asset_uq").on(t.jobId, t.assetId),
+    check(
+      "asset_intakes_condition_ck",
+      sql`${t.conditionCode} in ('intact','cosmetic_damage','physical_damage','swollen','leaking','burnt','water_exposed')`,
+    ),
+    check(
+      "asset_intakes_handover_ck",
+      sql`${t.handedOverBy} in ('customer','customer_representative','staff_pickup')`,
+    ),
+  ],
+);
+
+export const assetHolds = sqliteTable(
+  "asset_holds",
+  {
+    id: text("id").primaryKey(),
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => batteryAssets.id),
+    type: text("type", { enum: ["safety", "identity", "ownership", "quality"] }).notNull(),
+    reasonCode: text("reason_code").notNull(),
+    state: text("state", { enum: ["active", "released"] })
+      .notNull()
+      .default("active"),
+    placedBy: text("placed_by").references(() => user.id),
+    placedAt: integer("placed_at").notNull(),
+    evidenceRef: text("evidence_ref"),
+    releasedBy: text("released_by").references(() => user.id),
+    releasedAt: integer("released_at"),
+    releaseReason: text("release_reason"),
+    releaseEvidenceRef: text("release_evidence_ref"),
+    version: integer("version").notNull().default(1),
+  },
+  (t) => [
+    index("asset_holds_asset_state_idx").on(t.assetId, t.state),
+    check("asset_holds_type_ck", sql`${t.type} in ('safety','identity','ownership','quality')`),
+    check("asset_holds_state_ck", sql`${t.state} in ('active','released')`),
+    check(
+      "asset_holds_release_ck",
+      sql`(${t.state} = 'active' and ${t.releasedAt} is null) or (${t.state} = 'released' and ${t.releasedAt} is not null and ${t.releasedBy} is not null and ${t.releaseReason} is not null)`,
+    ),
+  ],
+);
+
+export const assetCustodyEvents = sqliteTable(
+  "asset_custody_events",
+  {
+    id: text("id").primaryKey(),
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => batteryAssets.id),
+    sequence: integer("sequence").notNull(),
+    eventType: text("event_type", {
+      enum: [
+        "received",
+        "located",
+        "hold_placed",
+        "hold_released",
+        "identity_corrected",
+        "released_to_owner",
+        "transfer_released",
+        "transfer_received",
+      ],
+    }).notNull(),
+    fromCustodian: text("from_custodian"),
+    toCustodian: text("to_custodian"),
+    actorId: text("actor_id").references(() => user.id),
+    occurredAt: integer("occurred_at").notNull(),
+    recordedAt: integer("recorded_at").notNull(),
+    intakeId: text("intake_id").references(() => assetIntakes.id),
+    holdId: text("hold_id").references(() => assetHolds.id),
+    evidenceRef: text("evidence_ref"),
+    reason: text("reason"),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+  },
+  (t) => [
+    uniqueIndex("asset_custody_events_seq_uq").on(t.assetId, t.sequence),
+    check("asset_custody_events_seq_ck", sql`${t.sequence} >= 1`),
+  ],
+);
+
+export const assetJobLinks = sqliteTable(
+  "asset_job_links",
+  {
+    id: text("id").primaryKey(),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => repairJobs.id),
+    assetId: text("asset_id")
+      .notNull()
+      .references(() => batteryAssets.id),
+    role: text("role", {
+      enum: ["received", "repaired", "removed", "installed", "returned"],
+    }).notNull(),
+    linkedAt: integer("linked_at").notNull(),
+    actorId: text("actor_id").references(() => user.id),
+    eventKey: text("event_key").notNull().unique(),
+  },
+  (t) => [
+    index("asset_job_links_job_idx").on(t.jobId),
+    index("asset_job_links_asset_idx").on(t.assetId),
+    check(
+      "asset_job_links_role_ck",
+      sql`${t.role} in ('received','repaired','removed','installed','returned')`,
+    ),
   ],
 );

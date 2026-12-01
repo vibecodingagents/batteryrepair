@@ -9,7 +9,11 @@ import { listMyNotifications } from "../../domains/notifications/in-app";
 const denied = enforcePortal(Astro, "admin");
 if (denied) return denied;
 const actor = Astro.locals.actor!;
-const canLeads = (await loadPermissions(env.DB, actor.userId)).has("leads.intake");
+const perms = await loadPermissions(env.DB, actor.userId);
+const canLeads = perms.has("leads.intake");
+const canRepairs = ["repairs.manage", "repairs.diagnose", "asset.intake", "repairs.qa"].some((p) =>
+  perms.has(p as never),
+);
 const summary = canLeads
   ? await inboxSummary(env.DB, actor, { cohortStart: Date.now() - 30 * 86400_000 })
   : null;
@@ -70,6 +74,13 @@ const mins = (ms: number | null) => (ms === null ? "—" : `${Math.round(ms / 60
         Notifications ({unread} unread)
       </a>
     </li>
+    {canRepairs && (
+      <li>
+        <a class="text-brand underline" href="/admin/repairs">
+          Repairs and battery register
+        </a>
+      </li>
+    )}
     {canLeads && (
       <li>
         <a class="text-brand underline" href="/admin/leads">

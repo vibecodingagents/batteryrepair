@@ -163,10 +163,22 @@ for (const holder of ["admin", "catalogueAdmin"]) {
     );
   }
 }
-// Lead inbox access is a separate, explicit grant (least privilege): admin only.
-sql.push(
-  `INSERT INTO user_permissions (id,user_id,permission,active,granted_by,created_at) VALUES (${q(id("perm", "admin:leads.intake"))},${q(id("user", "admin"))},'leads.intake',1,'seed',${now}) ON CONFLICT DO NOTHING;`,
-);
+// Lead inbox and workshop access are separate, explicit grants (least privilege): demo admin only.
+for (const perm of [
+  "leads.intake",
+  "repairs.manage",
+  "repairs.diagnose",
+  "asset.read",
+  "asset.intake",
+  "asset.hold.place",
+  "asset.hold.release",
+  "asset.identity.review",
+]) {
+  sql.push(
+    `INSERT INTO user_permissions (id,user_id,permission,active,granted_by,created_at) VALUES (${q(id("perm", `admin:${perm}`))},${q(id("user", "admin"))},${q(perm)},1,'seed',${now}) ON CONFLICT DO NOTHING;`,
+    `INSERT INTO user_permissions (id,user_id,permission,active,granted_by,created_at) VALUES (${q(id("perm", `workshopAdmin:${perm}`))},${q(id("user", "workshopAdmin"))},${q(perm)},1,'seed',${now}) ON CONFLICT DO NOTHING;`,
+  );
+}
 sql.push(readFileSync(new URL("../seeds/catalogue-search.sql", import.meta.url), "utf8"));
 
 mkdirSync(new URL("../seeds/.generated/", import.meta.url), { recursive: true });

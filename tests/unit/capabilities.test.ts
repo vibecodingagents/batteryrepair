@@ -114,7 +114,7 @@ describe("computed states reflect authoritative settings", () => {
     expect(() => assertCapability(ctx, "auth.privileged_invites")).toThrow(
       CapabilityUnavailableError,
     );
-    expect(() => assertCapability(ctx, "repair.workshop")).toThrow(/Planned/);
+    expect(() => assertCapability(ctx, "support.cases")).toThrow(/Planned/);
     expect(() => assertCapability(ctx, "made.up")).toThrow(CapabilityUnavailableError);
     expect(() => assertCapability(ctx, "auth.owner_setup")).not.toThrow();
     expect(unknownPauseKeys(ctx)).toEqual(["not.a_capability"]);

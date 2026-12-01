@@ -118,3 +118,13 @@ Doc 61 registry lives in code (`src/domains/capabilities/registry.ts`), not in D
 - **Notification fan-out:** `in_app_notifications` unique key changed from `outbox_id` to `(outbox_id, user_id)` (migration 0013). Recipients are resolved at delivery time (current grant, active profile, staff/admin membership). External channels are never claimed by the in-app job.
 - **Phone CHECK** uses `length`/`substr`/`not glob` because D1 rejects long GLOB character-class patterns ("pattern too complex").
 
+## D-026 — WORKSHOP slice 1 design choices (2026-12-01)
+- **Booking vs job:** `repair_bookings` covers the customer request up to check-in; `repair_jobs` (one per booking) starts at physical intake and carries the doc 08 job state machine. `checked_in` is reachable only through the intake service, so a status button cannot fake receipt of a battery.
+- **Manual transitions are allowlisted per slice.** Only check-in → diagnosing and decline are manual now; quote, approval, QA and handover transitions will each have their own guarded service.
+- **Safety holds own the job pause.** Entering/leaving `safety_hold` happens only through hold placement/release; the job remembers its prior state and returns only when no active safety hold remains on any of its assets (checked inside the release batch).
+- **Ownership is canonical, never invented:** an asset belongs to the booking's account user or, for guests, to the canonical lead. Staff choosing "not confirmed" yields owner `unknown` plus an ownership hold.
+- **Permissions:** all WORKSHOP/asset/case grants from docs 09/57/58 were added to `user_permissions` in one table rebuild (migration 0014) so later slices need no further rebuilds. Grants are explicit and separate from roles; admin memberships with a branch limit every read/write to that branch.
+- **Branch readiness:** bookings require an active branch with `readiness_verified_at`; demo branches are usable only outside production. The `repair.workshop` capability reports "needs configuration" outside local/test until a branch and operating requirements are verified (doc 60).
+- **Evidence references are text for now:** acknowledgment, ownership and hold evidence are recorded as references (e.g. a paper form number). Private photo/document uploads to R2 (doc 23) arrive with a later slice; nothing is uploaded or exposed publicly.
+- **Staff portal:** workshop screens live under `/admin` for MFA-assured admins with grants. A branch-scoped `/staff` technician portal is Planned with the work/QA slice.
+

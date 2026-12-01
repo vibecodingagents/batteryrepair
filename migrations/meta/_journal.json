@@ -99,6 +99,20 @@
       "when": 1796090577121,
       "tag": "0013_notification_fanout",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796091168866,
+      "tag": "0014_workshop_intake",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1796091181636,
+      "tag": "0015_workshop_triggers",
+      "breakpoints": true
     }
   ]
 }

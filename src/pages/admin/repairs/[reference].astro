@@ -1,0 +1,409 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import WorkshopFlash from "../../../components/astro/WorkshopFlash.astro";
+import { WorkshopError } from "../../../domains/workshop/access";
+import { getRepairDetail } from "../../../domains/workshop/queries";
+import {
+  ACCESSORY_CODES,
+  BOOKING_TRANSITIONS,
+  CONDITION_CODES,
+  HOLD_REASONS,
+  HOLD_TYPES,
+} from "../../../domains/workshop/rules";
+import { enforcePortal } from "../../../lib/http/portal";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+let d;
+try {
+  d = await getRepairDetail(env.DB, Astro.locals.actor, Astro.params.reference ?? "");
+} catch (err) {
+  if (err instanceof WorkshopError) return new Response("Forbidden", { status: 403 });
+  throw err;
+}
+if (!d) return new Response("Not found", { status: 404 });
+const label = (s: string | null) => (s ?? "—").replaceAll("_", " ");
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+const input = "min-h-11 rounded border border-black/30 px-2";
+const action = "/api/v1/admin/repairs/actions";
+const nextBooking = BOOKING_TRANSITIONS[d.booking.status].filter((s) => s !== "scheduled");
+const canSchedule = BOOKING_TRANSITIONS[d.booking.status].includes("scheduled");
+const job = d.job;
+---
+
+<Private title={`Repair ${d.reference}`} portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    ›{" "}
+    <a class="underline" href="/admin/repairs">
+      Repairs
+    </a>{" "}
+    › {d.reference}
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">
+    Repair <span class="font-mono">{d.reference}</span>
+    {d.booking.isDemo && <span class="ml-2 rounded bg-black/10 px-2 text-sm">DEMO</span>}
+  </h1>
+  <p class="mt-1">
+    Booking: <span data-testid="booking-status">{label(d.booking.status)}</span>
+    {job && (
+      <>
+        {" "}
+        · Job:{" "}
+        <span
+          data-testid="job-status"
+          class={job.status === "safety_hold" ? "font-semibold text-danger" : ""}
+        >
+          {label(job.status)}
+        </span>
+      </>
+    )}
+    · {d.booking.branch}
+  </p>
+  <div class="mt-3">
+    <WorkshopFlash />
+  </div>
+
+  <div class="mt-4 grid gap-6 lg:grid-cols-2">
+    <section aria-labelledby="h-booking" class="rounded bg-white p-4">
+      <h2 id="h-booking" class="text-lg font-semibold">
+        Booking
+      </h2>
+      <dl class="mt-2 grid grid-cols-[9rem_1fr] gap-1">
+        <dt>Customer</dt>
+        <dd>
+          {d.customer
+            ? `${d.customer.name} · ${d.customer.maskedPhone}${d.customer.account ? " · account" : " · guest"}`
+            : "—"}
+        </dd>
+        {d.lead && (
+          <>
+            <dt>Lead</dt>
+            <dd>
+              <a class="font-mono underline" href={`/admin/leads/${d.lead.reference}`}>
+                {d.lead.reference}
+              </a>{" "}
+              · {label(d.lead.symptom)}
+              {d.lead.urgent && <strong class="ml-1 text-danger">safety concern reported</strong>}
+            </dd>
+          </>
+        )}
+        <dt>Service</dt>
+        <dd>{d.booking.service ?? "—"}</dd>
+        <dt>Vehicle</dt>
+        <dd>{d.booking.vehicle ?? "Not specified"}</dd>
+        <dt>Appointment</dt>
+        <dd>{d.booking.scheduledAt ? `${fmt(d.booking.scheduledAt)} IST` : "Not scheduled"}</dd>
+        {d.booking.closeReason && (
+          <>
+            <dt>Reason</dt>
+            <dd>{d.booking.closeReason}</dd>
+          </>
+        )}
+      </dl>
+      {canSchedule && (
+        <form method="post" action={action} class="mt-3 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="action" value="booking_status" />
+          <input type="hidden" name="reference" value={d.reference} />
+          <input type="hidden" name="version" value={d.booking.version} />
+          <input type="hidden" name="to" value="scheduled" />
+          <label class="flex flex-col text-sm">
+            Confirmed appointment (IST)
+            <input type="datetime-local" name="scheduledAt" required class={input} />
+          </label>
+          <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+            {d.booking.status === "scheduled" ? "Reschedule" : "Schedule"}
+          </button>
+        </form>
+      )}
+      {nextBooking.length > 0 && (
+        <form method="post" action={action} class="mt-3 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="action" value="booking_status" />
+          <input type="hidden" name="reference" value={d.reference} />
+          <input type="hidden" name="version" value={d.booking.version} />
+          <label class="flex flex-col text-sm">
+            Change booking status
+            <select name="to" class={input}>
+              {nextBooking.map((s) => (
+                <option value={s}>{label(s)}</option>
+              ))}
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Reason (required to cancel, decline or mark no-show)
+            <input name="reason" maxlength="300" class={input} />
+          </label>
+          <button class="min-h-11 rounded border border-graphite px-4">Update</button>
+        </form>
+      )}
+    </section>
+
+    {d.booking.status === "scheduled" && (
+      <section aria-labelledby="h-checkin" class="rounded bg-white p-4">
+        <h2 id="h-checkin" class="text-lg font-semibold">
+          Check in the battery
+        </h2>
+        <p class="text-sm">
+          Record only what can be read safely. Leave the serial empty if the label is missing or
+          unreadable — it stays "unknown". Do not open the pack to find labels.
+        </p>
+        <form method="post" action={action} class="mt-2 space-y-2" data-testid="check-in-form">
+          <input type="hidden" name="action" value="check_in" />
+          <input type="hidden" name="reference" value={d.reference} />
+          <input type="hidden" name="version" value={d.booking.version} />
+          <input type="hidden" name="idempotencyKey" value={crypto.randomUUID()} />
+          <input type="hidden" name="assetMode" value="new" />
+          <label class="flex flex-col text-sm">
+            Item type
+            <select name="assetKind" class={input}>
+              <option value="pack">Battery pack</option>
+              <option value="module">Module</option>
+              <option value="serialized_component">Serialized component</option>
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Manufacturer (if shown)
+            <input name="manufacturer" maxlength="80" class={input} />
+          </label>
+          <label class="flex flex-col text-sm">
+            Manufacturer serial (if readable)
+            <input name="serial" maxlength="64" class={input} autocomplete="off" />
+          </label>
+          <label class="flex flex-col text-sm">
+            Condition on receipt
+            <select name="conditionCode" class={input}>
+              {CONDITION_CODES.map((c) => (
+                <option value={c}>{label(c)}</option>
+              ))}
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Condition notes (optional)
+            <input name="conditionSummary" maxlength="500" class={input} />
+          </label>
+          <fieldset class="text-sm">
+            <legend class="font-medium">Accessories received</legend>
+            <div class="mt-1 grid grid-cols-2 gap-1">
+              {ACCESSORY_CODES.map((a) => (
+                <label class="flex items-center gap-2">
+                  <input type="checkbox" name="accessories" value={a} class="h-5 w-5" />
+                  {label(a)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label class="flex flex-col text-sm">
+            Handed over by
+            <select name="handedOverBy" class={input}>
+              <option value="customer">Customer</option>
+              <option value="customer_representative">Customer's representative</option>
+              <option value="staff_pickup">Our staff (pickup)</option>
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Ownership
+            <select name="ownership" class={input}>
+              <option value="customer">Belongs to this customer</option>
+              <option value="unknown">Not confirmed (places an ownership hold)</option>
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Ownership evidence reference (optional)
+            <input name="ownershipEvidenceRef" maxlength="120" class={input} />
+          </label>
+          <label class="flex flex-col text-sm">
+            Customer intake acknowledgment reference (required)
+            <input
+              name="acknowledgementRef"
+              required
+              maxlength="120"
+              class={input}
+              placeholder="e.g. signed intake form number"
+            />
+          </label>
+          <label class="flex flex-col text-sm">
+            Safety class
+            <select name="safetyClass" class={input}>
+              <option value="unknown">Unknown</option>
+              <option value="high_voltage">High voltage</option>
+              <option value="low_voltage">Low voltage</option>
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Storage location (optional)
+            <input name="storageLocation" maxlength="80" class={input} />
+          </label>
+          <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+            Record check-in
+          </button>
+        </form>
+      </section>
+    )}
+
+    {job && (
+      <section aria-labelledby="h-job" class="rounded bg-white p-4">
+        <h2 id="h-job" class="text-lg font-semibold">
+          Job
+        </h2>
+        <dl class="mt-2 grid grid-cols-[9rem_1fr] gap-1">
+          <dt>Checked in</dt>
+          <dd>{fmt(job.checkedInAt)}</dd>
+          <dt>Safety class</dt>
+          <dd>{label(job.safetyClass)}</dd>
+          <dt>Technician</dt>
+          <dd data-testid="job-technician">{job.technician ?? "Unassigned"}</dd>
+          {job.holdReturnStatus && (
+            <>
+              <dt>Returns to</dt>
+              <dd>{label(job.holdReturnStatus)} after all safety holds are released</dd>
+            </>
+          )}
+          {job.closeReason && (
+            <>
+              <dt>Reason</dt>
+              <dd>{job.closeReason}</dd>
+            </>
+          )}
+        </dl>
+        {!["completed", "cancelled", "declined", "rejected", "expired"].includes(job.status) && (
+          <form method="post" action={action} class="mt-3 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="action" value="assign" />
+            <input type="hidden" name="reference" value={d.reference} />
+            <input type="hidden" name="version" value={job.version} />
+            <label class="flex flex-col text-sm">
+              Technician
+              <select name="technicianId" class={input}>
+                {d.technicians.map((t) => (
+                  <option value={t.id} selected={t.id === job.technicianId}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button class="min-h-11 rounded border border-graphite px-4">Assign</button>
+          </form>
+        )}
+        {job.status === "checked_in" && (
+          <form method="post" action={action} class="mt-3">
+            <input type="hidden" name="action" value="job_status" />
+            <input type="hidden" name="reference" value={d.reference} />
+            <input type="hidden" name="version" value={job.version} />
+            <input type="hidden" name="to" value="diagnosing" />
+            <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+              Start diagnosis
+            </button>
+          </form>
+        )}
+        {(job.status === "diagnosing" || job.status === "safety_hold") && (
+          <form method="post" action={action} class="mt-3 flex flex-wrap items-end gap-2">
+            <input type="hidden" name="action" value="job_status" />
+            <input type="hidden" name="reference" value={d.reference} />
+            <input type="hidden" name="version" value={job.version} />
+            <input type="hidden" name="to" value="declined" />
+            <label class="flex flex-col text-sm">
+              Reason for declining
+              <input name="reason" required maxlength="300" class={input} />
+            </label>
+            <button class="min-h-11 rounded border border-danger px-4 text-danger">
+              Decline repair
+            </button>
+          </form>
+        )}
+        <p class="mt-3 text-sm">
+          Diagnosis reports, quotes and customer approval arrive in the next WORKSHOP slice.
+        </p>
+      </section>
+    )}
+
+    {d.assets.map((a) => (
+      <section aria-label={`Battery ${a.tag}`} class="rounded bg-white p-4" data-testid="job-asset">
+        <h2 class="text-lg font-semibold">
+          Battery{" "}
+          <a class="font-mono underline" href={`/admin/repairs/assets/${a.tag}`}>
+            {a.tag}
+          </a>
+        </h2>
+        <p class="text-sm">
+          {label(a.kind)} · identity {label(a.identificationStatus)} · {label(a.custodyState)}
+          {a.storageLocation && ` · ${a.storageLocation}`}
+        </p>
+        <p class="text-sm">
+          Condition: {label(a.condition)} · Accessories:{" "}
+          {a.accessories.length ? a.accessories.map(label).join(", ") : "none"}
+        </p>
+        <h3 class="mt-2 font-semibold">Holds</h3>
+        <ul class="text-sm" data-testid="holds">
+          {a.holds.length === 0 ? (
+            <li>None</li>
+          ) : (
+            a.holds.map((h) => (
+              <li class={h.state === "active" ? "font-semibold text-danger" : ""}>
+                {label(h.type)}: {label(h.reason)} — {h.state}
+                {h.releaseReason && ` (${h.releaseReason})`}
+              </li>
+            ))
+          )}
+        </ul>
+        <form method="post" action={action} class="mt-2 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="action" value="place_hold" />
+          <input type="hidden" name="tag" value={a.tag} />
+          <input type="hidden" name="returnTo" value={`/admin/repairs/${d.reference}`} />
+          <input type="hidden" name="assetVersion" value={a.version} />
+          <label class="flex flex-col text-sm">
+            Place hold
+            <select name="type" class={input}>
+              {HOLD_TYPES.map((t) => (
+                <option value={t}>{label(t)}</option>
+              ))}
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Reason
+            <select name="reason" class={input}>
+              {HOLD_TYPES.flatMap((t) =>
+                HOLD_REASONS[t].map((r) => (
+                  <option value={r}>
+                    {label(t)}: {label(r)}
+                  </option>
+                )),
+              )}
+            </select>
+          </label>
+          <button class="min-h-11 rounded border border-graphite px-4">Place hold</button>
+        </form>
+        <p class="mt-1 text-sm">
+          Holds are released from the{" "}
+          <a class="underline" href={`/admin/repairs/assets/${a.tag}`}>
+            battery record
+          </a>{" "}
+          with review evidence.
+        </p>
+      </section>
+    ))}
+  </div>
+
+  <section aria-labelledby="h-timeline" class="mt-6 rounded bg-white p-4">
+    <h2 id="h-timeline" class="text-lg font-semibold">
+      Timeline
+    </h2>
+    <ul class="mt-2 space-y-1 text-sm">
+      {d.timeline.map((e) => (
+        <li>
+          {fmt(e.at)} — {label(e.type)}
+          {e.from || e.to ? ` (${label(e.from)} → ${label(e.to)})` : ""}
+          {e.actor && ` by ${e.actor}`}
+          {e.publicMessage && <span class="block pl-4">Customer sees: “{e.publicMessage}”</span>}
+          {e.internalNote && <span class="block pl-4">Internal: {e.internalNote}</span>}
+        </li>
+      ))}
+    </ul>
+  </section>
+</Private>
