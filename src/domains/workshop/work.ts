@@ -10,6 +10,12 @@ import {
   WorkshopError,
   type WorkshopScope,
 } from "./access";
+import {
+  PAYMENT_POLICY_VERSION,
+  QA_CHECKLIST,
+  QA_CHECKLIST_VERSION,
+  type QaCode,
+} from "./policies";
 import { sha256Hex } from "./quotes";
 import { ACCESSORY_CODES, BOOKING_REF_RE, type AccessoryCode, type JobStatus } from "./rules";
 
@@ -206,15 +212,7 @@ export async function requestPart(
   ]);
 }
 
-export const QA_CHECKLIST = [
-  "work_matches_approved_quote",
-  "no_active_holds",
-  "visual_inspection_passed",
-  "functional_check_passed",
-  "accessories_reconciled",
-  "removed_parts_reconciled",
-] as const;
-export type QaCode = (typeof QA_CHECKLIST)[number];
+export { QA_CHECKLIST, type QaCode } from "./policies";
 
 /**
  * QA by an authorized reviewer who is not the assigned technician and did
@@ -324,7 +322,7 @@ export async function recordQa(
           "repair_job",
           job.id,
           requestId,
-          { attempt },
+          { attempt, checklistVersion: QA_CHECKLIST_VERSION },
           now,
         ),
       )
@@ -424,6 +422,7 @@ export async function prepareHandover(
     outcome,
     assets: assets.map((x) => x.internal_tag),
     accessories,
+    paymentPolicy: outcome === "repaired" ? PAYMENT_POLICY_VERSION : null,
   });
   const hash = await sha256Hex(snapshot);
   const id = crypto.randomUUID();

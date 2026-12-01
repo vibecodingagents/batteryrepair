@@ -145,3 +145,9 @@ Doc 61 registry lives in code (`src/domains/capabilities/registry.ts`), not in D
 - **Technician portal:** `/staff` requires an MFA-assured technician/staff membership plus `repairs.diagnose`; services enforce branch and assignment (`assignedOnly`) on every read and write. Customer contact data is not projected to technicians.
 - **Parts** are requests only. `job_parts` can't be issued without a stock movement reference, which arrives with PARTS-RECEIVING (doc 59).
 
+## D-029 — Owner-delegated payment policy and QA checklist (2026-12-01)
+- The owner asked to keep the repair payment policy simple and delegated the QA checklist. Both now live in `src/domains/workshop/policies.ts` as versioned constants.
+- **Payment policy 2026-12-01-v1:** no advance payment; the customer pays only the approved quote version's amount, in full at collection, at the counter by cash or UPI; no repair charge if the quote is declined. No prices or fees are defined here. Quote terms (now `2026-12-draft-2`) embed this policy; warranty wording stays DRAFT. Repaired handovers record the policy version in their snapshot, and staff confirm full payment before preparing them.
+- **QA checklist 2026-12-01-v1** (8 required items): work matches the approved quote; correct battery (tag matches intake); post-repair checks done to the workshop's approved procedure with results recorded; no new damage/swelling/leakage/overheating versus intake; no active hold; removed parts recorded; accessories match intake; customer summary accurate and published. It records what was verified, never how, so no technical procedure is published; the procedure itself remains with qualified staff. The checklist version is written to the QA audit record.
+- Changing either wording requires a new version string.
+

@@ -49,3 +49,16 @@ describe("workshop rules (docs 08, 57)", () => {
     expect(formatPaise(7)).toBe("₹0.07");
   });
 });
+
+describe("workshop policies (owner-approved v1)", () => {
+  it("payment policy sets no prices and says pay at collection by cash or UPI", async () => {
+    const { PAYMENT_POLICY_LINES, QA_CHECKLIST, QA_CHECKLIST_ITEMS } =
+      await import("../../src/domains/workshop/policies");
+    const text = PAYMENT_POLICY_LINES.join(" ");
+    expect(text).toMatch(/collect/);
+    expect(text).toMatch(/cash or UPI/);
+    expect(text).not.toMatch(/₹|\d/);
+    expect(new Set(QA_CHECKLIST).size).toBe(QA_CHECKLIST_ITEMS.length);
+    expect(QA_CHECKLIST).toContain("no_active_holds");
+  });
+});

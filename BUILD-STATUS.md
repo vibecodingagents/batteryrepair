@@ -232,8 +232,8 @@ WORKSHOP slice 4: support cases, invoices/warranty snapshots, old-pack dispositi
 | Named intake staff to receive the `leads.intake` grant | Staff inbox access | Before PUBLIC-INQUIRY launch |
 | Verified branch details (address, hours, readiness) and which battery services it is approved and qualified for | Accepting physical batteries | Before BANGALORE-REPAIR launch |
 | Quote terms wording, tax treatment (GST registration/rates) for quotes and invoices | Sending real quotes | Before BANGALORE-REPAIR launch |
-| Payment policy for repairs (when payment is due, accepted methods) until online payments are released | Handing back repaired batteries | Before BANGALORE-REPAIR launch |
-| QA checklist wording reviewed by qualified people (current 6 items are placeholders for the approved checklist) | Quality sign-off | Before BANGALORE-REPAIR launch |
+| ~~Repair payment policy~~ — **resolved 2026-12-01**: owner chose "keep it simple" → policy `2026-12-01-v1` (no advance; pay the approved quote amount in full at collection by cash or UPI; no repair charge if the quote is declined). Still confirm UPI collection is set up at the counter. | Handing back repaired batteries | Done (confirm UPI at launch) |
+| ~~QA checklist~~ — **resolved 2026-12-01**: owner delegated; checklist `2026-12-01-v1` (8 items, what is verified — not how). Qualified staff must keep the internal post-repair test procedure that item 3 refers to. | Quality sign-off | Done (internal test procedure by qualified staff before launch) |
 | Acceptable in-person ownership evidence for assisted decisions, and which staff are trained to record/review them (doc 50 §6.1) | Phone-only customers approving quotes | Before BANGALORE-REPAIR launch |
 | Workshop intake acknowledgment form wording and the operating/safety requirements for battery handling (reviewed by qualified people) | Physical intake | Before BANGALORE-REPAIR launch |
 | Resend domain, Turnstile keys, Google OAuth credentials | Customer auth on staging/production | Before staging UAT | Before staging UAT: Resend adapter, Turnstile widget, readiness-approval operator command (D-020).

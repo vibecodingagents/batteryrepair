@@ -205,7 +205,7 @@ test("workshop: lead → booking → intake → diagnosis → quote → approval
   await page.reload();
   const prep = page.getByTestId("prepare-handover-form");
   await prep.getByLabel("charger", { exact: true }).check();
-  await prep.getByLabel(/Payment has been handled/).check();
+  await prep.getByLabel(/Customer has paid the approved quote amount/).check();
   await prep.getByRole("button", { name: "Prepare handover" }).click();
   await expect(page.getByTestId("handover-status")).toContainText("Prepared");
   const ah = page.getByTestId("assisted-handover-form");

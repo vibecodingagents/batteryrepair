@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import Private from "../../../layouts/Private.astro";
 import { getCustomerRepair } from "../../../domains/workshop/quote-queries";
 import { customerOpenHandover } from "../../../domains/workshop/work-queries";
+import { PAYMENT_POLICY_LINES } from "../../../domains/workshop/policies";
 import { formatPaise } from "../../../domains/workshop/rules";
 import { enforcePortal } from "../../../lib/http/portal";
 const denied = enforcePortal(Astro, "customer");
@@ -144,6 +145,14 @@ const ERR: Record<string, string> = {
         IST.
       </p>
       {current.note && <p class="mt-1 text-sm">Note: {current.note}</p>}
+      <div class="mt-2 rounded border border-black/10 p-2 text-sm" data-testid="payment-policy">
+        <p class="font-medium">How payment works</p>
+        <ul class="list-disc pl-5">
+          {PAYMENT_POLICY_LINES.map((l) => (
+            <li>{l}</li>
+          ))}
+        </ul>
+      </div>
       <details class="mt-2 text-sm">
         <summary class="cursor-pointer underline">Terms (version {current.termsVersion})</summary>
         <p class="mt-1">{current.terms}</p>
@@ -200,6 +209,8 @@ const ERR: Record<string, string> = {
         {handover.outcome === "repaired"
           ? "Your repaired battery is ready."
           : "Your battery is ready to be returned without repair."}{" "}
+        {handover.outcome === "repaired" &&
+          "Please pay the approved amount at the counter (cash or UPI). "}
         Confirm only when you are at the workshop and have received:
       </p>
       <ul class="mt-1 list-disc pl-6 text-sm">

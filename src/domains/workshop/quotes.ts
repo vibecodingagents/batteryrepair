@@ -11,6 +11,7 @@ import {
   WorkshopError,
   type WorkshopScope,
 } from "./access";
+import { PAYMENT_POLICY_LINES, PAYMENT_POLICY_VERSION } from "./policies";
 import { BOOKING_REF_RE, type JobStatus } from "./rules";
 
 /**
@@ -20,11 +21,15 @@ import { BOOKING_REF_RE, type JobStatus } from "./rules";
  * (self-service) or a reviewed, one-use assisted authorization recorded by one
  * staff member and executed by a different one.
  */
-export const QUOTE_TERMS_VERSION = "2026-12-draft-1";
+export const QUOTE_TERMS_VERSION = "2026-12-draft-2";
+/** Scope and payment wording are approved; warranty wording is still a DRAFT (owner input). */
 export const QUOTE_TERMS_TEXT =
-  "DRAFT TERMS — pending owner approval. The price covers only the work and parts listed in this quote version. " +
-  "No additional work is carried out without a new quote version and your approval. Warranty and payment terms " +
-  "will be stated on the invoice once approved by the business.";
+  "The price covers only the work and parts listed in this quote version. No additional work is carried out " +
+  "without a new quote version and your approval. Payment (policy " +
+  PAYMENT_POLICY_VERSION +
+  "): " +
+  PAYMENT_POLICY_LINES.join(" ") +
+  " Warranty terms: DRAFT — will be stated on the invoice once approved by the business.";
 
 const RECOMMENDATIONS = [
   "repair",

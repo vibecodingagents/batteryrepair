@@ -301,7 +301,7 @@ describe("quality check", () => {
             bookingReference: ref,
             jobVersion: j.version,
             result: "pass",
-            checklist: ["visual_inspection_passed"],
+            checklist: ["no_active_holds"],
           },
           "t",
         ),

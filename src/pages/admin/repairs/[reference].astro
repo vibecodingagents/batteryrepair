@@ -14,7 +14,12 @@ import {
 import { enforcePortal } from "../../../lib/http/portal";
 import { loadDiagnosisAndQuotes } from "../../../domains/workshop/quote-queries";
 import { loadWorkData } from "../../../domains/workshop/work-queries";
-import { QA_CHECKLIST } from "../../../domains/workshop/work";
+import {
+  PAYMENT_POLICY_LINES,
+  PAYMENT_POLICY_VERSION,
+  QA_CHECKLIST_ITEMS,
+  QA_CHECKLIST_VERSION,
+} from "../../../domains/workshop/policies";
 import { loadPermissions } from "../../../domains/catalogue/admin";
 import { DIAGNOSIS } from "../../../domains/workshop/quotes";
 import { formatPaise } from "../../../domains/workshop/rules";
@@ -755,11 +760,13 @@ const workLabels: Record<string, string> = {
               <input type="hidden" name="reference" value={d.reference} />
               <input type="hidden" name="version" value={job.version} />
               <fieldset class="text-sm">
-                <legend class="font-medium">Checklist (all required to pass)</legend>
-                {QA_CHECKLIST.map((c) => (
-                  <label class="flex items-center gap-2">
-                    <input type="checkbox" name="checklist" value={c} class="h-5 w-5" />
-                    {label(c)}
+                <legend class="font-medium">
+                  Checklist {QA_CHECKLIST_VERSION} (all required to pass)
+                </legend>
+                {QA_CHECKLIST_ITEMS.map((c) => (
+                  <label class="flex items-start gap-2">
+                    <input type="checkbox" name="checklist" value={c.code} class="mt-1 h-5 w-5" />
+                    {c.label}
                   </label>
                 ))}
               </fieldset>
@@ -922,8 +929,11 @@ const workLabels: Record<string, string> = {
                     value="1"
                     class="mt-1 h-5 w-5"
                   />
-                  Payment has been handled under the approved payment policy (recorded outside this
-                  app until online payments are released)
+                  <span>
+                    Customer has paid the approved quote amount in full at the counter (cash or UPI)
+                    — payment policy {PAYMENT_POLICY_VERSION}. Online payment is not available yet.
+                    <span class="block text-black/70">{PAYMENT_POLICY_LINES.join(" ")}</span>
+                  </span>
                 </label>
               )}
               <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
