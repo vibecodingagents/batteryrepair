@@ -102,3 +102,8 @@ Doc 61 registry lives in code (`src/domains/capabilities/registry.ts`), not in D
 - **Admin mutations:** HTML form POST → endpoint → 303 back (POST/Redirect/GET); messages come from fixed allowlists (no reflected input). Permissions are explicit grants (`user_permissions`), separate from the admin role; MFA-assured admin portal access is still required.
 - **Imports:** models/variants CSV only for now (spec and fitment CSV imports later); commit creates drafts only and imported fitment would default to pending.
 - **Analytics:** HTML is cookie-independent (cache-safe); the client decides after reading consent. `first_party_analytics` flag added (no external effect; on only in E2E). GTM loading code exists but has never run against a real container — it stays untested until an approved staging container exists. Typed search text is never sent: `search_term` is always `other` plus a result bucket.
+
+## D-024 — Editing live records and analytics permission (2026-12-01)
+- No content revision tables yet: editing a **published** record changes live content immediately, so it requires `catalogue.publish` in addition to `catalogue.edit`; editors without publish rights edit drafts/review only. Every edit is audited with the changed field names. Revision history (doc 06 "new content revision") remains Planned.
+- `analytics.read` added as an explicit grant (migration 0010 rebuilds `user_permissions` to widen the CHECK). Finance/marketing/vendor/export analytics grants (doc 16) are added with their reports.
+- `/admin/analytics` shows sources and panels with honest statuses; no chart library is loaded until there is real business data to chart.

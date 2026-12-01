@@ -28,6 +28,15 @@ const sections = [
   </nav>
   <h1 class="mt-2 text-2xl font-bold">Catalogue</h1>
   <p class="mt-1">
+    <a class="underline" href="/admin/catalogue/new?kind=product">
+      New product
+    </a>{" "}
+    ·
+    <a class="underline" href="/admin/catalogue/new?kind=service">
+      New service
+    </a>
+  </p>
+  <p class="mt-1">
     Records go draft → review → published → archived. Publishing requires the catalogue.publish
     permission and passes server-side checks.{" "}
     <a class="underline" href="/admin/catalogue/fitment">
@@ -78,12 +87,20 @@ const sections = [
                   {r.status}
                 </td>
                 <td class="p-2">
-                  <StatusActions
-                    entity={s.entity}
-                    id={r.id}
-                    status={r.status}
-                    returnTo="/admin/catalogue"
-                  />
+                  <div class="flex flex-wrap items-center gap-2">
+                    <a
+                      class="underline"
+                      href={`/admin/catalogue/edit?entity=${s.entity}&id=${r.id}`}
+                    >
+                      Edit
+                    </a>
+                    <StatusActions
+                      entity={s.entity}
+                      id={r.id}
+                      status={r.status}
+                      returnTo="/admin/catalogue"
+                    />
+                  </div>
                 </td>
               </tr>
             ))}

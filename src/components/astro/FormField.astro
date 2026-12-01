@@ -1,0 +1,78 @@
+---
+interface Props {
+  name: string;
+  label: string;
+  value?: string | number | null | undefined;
+  type?: "text" | "number" | "textarea" | "select";
+  options?: { value: string; label: string }[];
+  hint?: string;
+  error?: string | undefined;
+  required?: boolean;
+}
+const {
+  name,
+  label,
+  value,
+  type = "text",
+  options = [],
+  hint,
+  error,
+  required = false,
+} = Astro.props;
+const v = value === null || value === undefined ? "" : String(value);
+const describedBy =
+  [hint ? `${name}-hint` : "", error ? `${name}-error` : ""].filter(Boolean).join(" ") || undefined;
+---
+
+<div>
+  <label for={name} class="block font-medium">
+    {label}
+    {required && " *"}
+  </label>
+  {type === "textarea" ? (
+    <textarea
+      id={name}
+      name={name}
+      rows="4"
+      maxlength="1000"
+      aria-invalid={error ? "true" : undefined}
+      aria-describedby={describedBy}
+      class="mt-1 w-full rounded border border-black/30 p-2"
+    >{v}</textarea>
+  ) : type === "select" ? (
+    <select
+      id={name}
+      name={name}
+      aria-invalid={error ? "true" : undefined}
+      aria-describedby={describedBy}
+      class="mt-1 min-h-11 w-full rounded border border-black/30 px-2"
+    >
+      {options.map((o) => (
+        <option value={o.value} selected={o.value === v}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  ) : (
+    <input
+      id={name}
+      name={name}
+      type="text"
+      inputmode={type === "number" ? "decimal" : undefined}
+      value={v}
+      aria-invalid={error ? "true" : undefined}
+      aria-describedby={describedBy}
+      class="mt-1 min-h-11 w-full rounded border border-black/30 px-3"
+    />
+  )}
+  {hint && (
+    <p id={`${name}-hint`} class="mt-1 text-sm">
+      {hint}
+    </p>
+  )}
+  {error && (
+    <p id={`${name}-error`} class="mt-1 text-sm text-danger">
+      {error}
+    </p>
+  )}
+</div>

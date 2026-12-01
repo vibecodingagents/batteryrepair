@@ -1,0 +1,139 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import { loadPermissions } from "../../../domains/catalogue/admin";
+import {
+  firstPartySummary,
+  integrationStatuses,
+  lastCompletedIstDays,
+  PANELS,
+  type WidgetStatus,
+} from "../../../domains/analytics/overview";
+import { enforcePortal } from "../../../lib/http/portal";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+if (!(await loadPermissions(env.DB, Astro.locals.actor!.userId)).has("analytics.read"))
+  return new Response("Forbidden", { status: 403 });
+const { config } = Astro.locals;
+const interval = lastCompletedIstDays(30);
+const integrations = integrationStatuses(config);
+const fp = await firstPartySummary(env.DB, config, interval);
+const STATUS_TEXT: Record<WidgetStatus, string> = {
+  ready: "Ready",
+  no_data: "No data yet",
+  unconfigured: "Not configured",
+  unavailable: "Not available yet",
+  stale: "Stale",
+  error: "Error",
+};
+const count = (n: number | null) =>
+  n === null ? "Fewer than 5 (suppressed)" : n.toLocaleString("en-IN");
+---
+
+<Private title="Analytics overview" portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    › Analytics
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">Analytics overview</h1>
+  <p class="mt-1">
+    Last 30 completed days: {interval.start} to {interval.end} (Asia/Kolkata). Missing sources are
+    shown as not configured or not available — never as zero. Business metrics will come from the
+    database, not Google Analytics.
+  </p>
+
+  <section class="mt-6 rounded bg-white p-4" aria-labelledby="int-h">
+    <h2 id="int-h" class="text-lg font-semibold">
+      Data sources
+    </h2>
+    <ul class="mt-2 divide-y divide-black/10">
+      {integrations.map((i) => (
+        <li class="py-2" data-integration={i.provider}>
+          <strong>{i.provider}</strong> — <span data-status>{STATUS_TEXT[i.status]}</span>
+          <br />
+          <span class="text-sm">{i.detail}</span>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="mt-6 rounded bg-white p-4" aria-labelledby="fp-h">
+    <h2 id="fp-h" class="text-lg font-semibold">
+      First-party events (consented visitors only)
+    </h2>
+    <p class="text-sm">
+      Source: first-party D1 · Status:{" "}
+      <strong data-testid="fp-status">{STATUS_TEXT[fp.status]}</strong> · Covers only visitors who
+      accepted analytics.
+    </p>
+    {fp.status === "ready" && (
+      <div class="mt-3 grid gap-4 md:grid-cols-2">
+        <table class="bg-surface text-sm">
+          <caption class="text-left font-medium">Events</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="p-2 text-left">
+                Event
+              </th>
+              <th scope="col" class="p-2 text-left">
+                Count
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {fp.events.map((e) => (
+              <tr>
+                <td class="p-2">{e.label}</td>
+                <td class="p-2">{count(e.count)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <table class="bg-surface text-sm">
+          <caption class="text-left font-medium">Page views by page group</caption>
+          <thead>
+            <tr>
+              <th scope="col" class="p-2 text-left">
+                Page group
+              </th>
+              <th scope="col" class="p-2 text-left">
+                Views
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {fp.pageGroups.map((e) => (
+              <tr>
+                <td class="p-2">{e.label}</td>
+                <td class="p-2">{count(e.count)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="text-sm">
+          Consented sessions:{" "}
+          {fp.sessions === null ? "Fewer than 5 (suppressed)" : fp.sessions.toLocaleString("en-IN")}
+        </p>
+      </div>
+    )}
+  </section>
+
+  <section class="mt-6" aria-labelledby="pan-h">
+    <h2 id="pan-h" class="text-lg font-semibold">
+      Report panels
+    </h2>
+    <ul class="mt-2 grid gap-3 md:grid-cols-2">
+      {PANELS.map((p) => (
+        <li class="rounded bg-white p-3" data-panel={p.key}>
+          <strong>{p.title}</strong> — {STATUS_TEXT[p.status]}
+          <br />
+          <span class="text-sm">
+            Source: {p.source}. {p.reason}
+          </span>
+        </li>
+      ))}
+    </ul>
+  </section>
+</Private>

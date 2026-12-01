@@ -151,7 +151,13 @@ for (const ft of f.fitments) {
   );
 }
 for (const holder of ["admin", "catalogueAdmin"]) {
-  for (const perm of ["catalogue.edit", "catalogue.publish", "fitment.review", "coverage.edit"]) {
+  for (const perm of [
+    "catalogue.edit",
+    "catalogue.publish",
+    "fitment.review",
+    "coverage.edit",
+    "analytics.read",
+  ]) {
     sql.push(
       `INSERT INTO user_permissions (id,user_id,permission,active,granted_by,created_at) VALUES (${q(id("perm", `${holder}:${perm}`))},${q(id("user", holder))},${q(perm)},1,'seed',${now}) ON CONFLICT DO NOTHING;`,
     );

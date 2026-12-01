@@ -1,0 +1,232 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import FormField from "../../../components/astro/FormField.astro";
+import { CatalogueAdminError, loadPermissions } from "../../../domains/catalogue/admin";
+import {
+  createDraft,
+  ValidationFailed,
+  type CreatableKind,
+  type FieldErrors,
+} from "../../../domains/catalogue/editor";
+import { enforcePortal } from "../../../lib/http/portal";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+const kind = Astro.url.searchParams.get("kind") as CreatableKind | null;
+if (!kind || !["product", "service", "coverage"].includes(kind))
+  return new Response(null, { status: 404 });
+const perms = await loadPermissions(env.DB, Astro.locals.actor!.userId);
+if (!perms.has(kind === "coverage" ? "coverage.edit" : "catalogue.edit"))
+  return new Response("Forbidden", { status: 403 });
+
+let errors: FieldErrors = {};
+let values: Record<string, string> = {};
+let error: string | null = null;
+if (Astro.request.method === "POST") {
+  values = Object.fromEntries(
+    [...(await Astro.request.formData()).entries()].map(([k, v]) => [k, String(v)]),
+  );
+  try {
+    const newId = await createDraft(
+      env.DB,
+      Astro.locals.actor,
+      kind,
+      values,
+      Astro.locals.requestId,
+    );
+    if (kind === "coverage") return Astro.redirect("/admin/locations?ok=1", 303);
+    return Astro.redirect(`/admin/catalogue/edit?entity=${kind}&id=${newId}`, 303);
+  } catch (err) {
+    if (err instanceof ValidationFailed) {
+      errors = err.fields;
+      error = errors._form ?? "Please correct the highlighted fields.";
+    } else if (err instanceof CatalogueAdminError)
+      error = "You do not have permission for this action.";
+    else throw err;
+  }
+}
+const [pcats, vcats, services, cities, areas] = await env.DB.batch([
+  env.DB.prepare("SELECT id, name, section FROM product_categories ORDER BY section, name"),
+  env.DB.prepare("SELECT id, name FROM vehicle_categories ORDER BY sort_order"),
+  env.DB.prepare("SELECT id, name FROM services ORDER BY name"),
+  env.DB.prepare(
+    "SELECT c.id, c.name || ', ' || s.name AS name FROM cities c JOIN states s ON s.id = c.state_id ORDER BY s.name, c.name",
+  ),
+  env.DB.prepare(
+    "SELECT a.id, a.name || ' (' || c.name || ')' AS name FROM service_areas a JOIN cities c ON c.id = a.city_id ORDER BY c.name, a.name",
+  ),
+]);
+const opts = (r: D1Result | undefined) =>
+  ((r?.results ?? []) as { id: string; name: string }[]).map((x) => ({
+    value: x.id,
+    label: x.name,
+  }));
+const title = {
+  product: "New product (draft)",
+  service: "New service (draft)",
+  coverage: "New service coverage (inactive)",
+}[kind];
+---
+
+<Private title={title} portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    ›{" "}
+    <a class="underline" href="/admin/catalogue">
+      Catalogue
+    </a>{" "}
+    › New
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">{title}</h1>
+  <p class="mt-1">
+    New records start as drafts (coverage starts inactive) and are not public until reviewed and
+    published.
+  </p>
+  {error && (
+    <p role="alert" class="mt-4 rounded border-l-4 border-danger bg-white p-3">
+      {error}
+    </p>
+  )}
+  <form method="post" class="mt-6 max-w-2xl space-y-4" novalidate>
+    {kind === "product" && (
+      <>
+        <FormField
+          name="sku"
+          label="SKU"
+          value={values.sku}
+          error={errors.sku}
+          required
+          hint="Uppercase letters, numbers, hyphens"
+        />
+        <FormField name="slug" label="URL slug" value={values.slug} error={errors.slug} required />
+        <FormField name="name" label="Name" value={values.name} error={errors.name} required />
+        <FormField
+          name="primary_category_id"
+          label="Category"
+          type="select"
+          value={values.primary_category_id}
+          error={errors.primary_category_id}
+          options={opts(pcats)}
+        />
+        <FormField
+          name="condition"
+          label="Condition"
+          type="select"
+          value={values.condition}
+          options={[
+            { value: "new", label: "New" },
+            { value: "refurbished", label: "Refurbished" },
+          ]}
+        />
+        <FormField
+          name="risk_class"
+          label="Risk class"
+          type="select"
+          value={values.risk_class}
+          options={[
+            { value: "low", label: "Low" },
+            { value: "medium", label: "Medium" },
+            { value: "high_voltage", label: "High voltage" },
+          ]}
+        />
+        <FormField
+          name="sale_mode"
+          label="Sale mode"
+          type="select"
+          value={values.sale_mode}
+          error={errors._form}
+          options={[
+            { value: "quote", label: "Quote only" },
+            { value: "installation_only", label: "Installation only" },
+            { value: "checkout", label: "Checkout" },
+          ]}
+        />
+      </>
+    )}
+    {kind === "service" && (
+      <>
+        <FormField
+          name="slug"
+          label="Hub slug (/battery-repair/…)"
+          value={values.slug}
+          error={errors.slug}
+          required
+        />
+        <FormField
+          name="local_slug"
+          label="Local slug (/state/city/…)"
+          value={values.local_slug}
+          error={errors.local_slug}
+          required
+        />
+        <FormField name="name" label="Name" value={values.name} error={errors.name} required />
+        <FormField
+          name="summary"
+          label="Summary (public)"
+          type="textarea"
+          value={values.summary}
+          error={errors.summary}
+          required
+        />
+        <FormField
+          name="vehicle_category_id"
+          label="Vehicle category"
+          type="select"
+          value={values.vehicle_category_id}
+          error={errors.vehicle_category_id}
+          options={[{ value: "", label: "None (general service)" }, ...opts(vcats)]}
+        />
+        <FormField
+          name="hazard_class"
+          label="Hazard class"
+          type="select"
+          value={values.hazard_class}
+          options={[
+            { value: "high_voltage", label: "High voltage" },
+            { value: "standard", label: "Standard" },
+          ]}
+        />
+      </>
+    )}
+    {kind === "coverage" && (
+      <>
+        <FormField
+          name="service_id"
+          label="Service"
+          type="select"
+          value={values.service_id}
+          options={opts(services)}
+        />
+        <FormField
+          name="city_id"
+          label="City"
+          type="select"
+          value={values.city_id}
+          options={opts(cities)}
+        />
+        <FormField
+          name="area_id"
+          label="Area (optional)"
+          type="select"
+          value={values.area_id}
+          options={[{ value: "", label: "Whole city" }, ...opts(areas)]}
+        />
+        <FormField
+          name="mode"
+          label="Mode"
+          type="select"
+          value={values.mode}
+          options={[
+            { value: "workshop", label: "Workshop" },
+            { value: "pickup", label: "Pickup" },
+          ]}
+        />
+      </>
+    )}
+    <button type="submit" class="min-h-11 rounded bg-brand px-5 font-semibold text-white">
+      Create
+    </button>
+  </form>
+</Private>

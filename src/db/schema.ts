@@ -1256,6 +1256,7 @@ export const PERMISSIONS = [
   "catalogue.publish",
   "fitment.review",
   "coverage.edit",
+  "analytics.read",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -1275,7 +1276,7 @@ export const userPermissions = sqliteTable(
     uniqueIndex("user_permissions_uq").on(t.userId, t.permission),
     check(
       "user_permissions_permission_ck",
-      sql`${t.permission} in ('catalogue.edit','catalogue.publish','fitment.review','coverage.edit')`,
+      sql`${t.permission} in ('catalogue.edit','catalogue.publish','fitment.review','coverage.edit','analytics.read')`,
     ),
     check("user_permissions_active_ck", sql`${t.active} in (0,1)`),
   ],

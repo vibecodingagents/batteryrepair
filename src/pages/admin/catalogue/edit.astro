@@ -1,0 +1,285 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import FormField from "../../../components/astro/FormField.astro";
+import { CatalogueAdminError, loadPermissions } from "../../../domains/catalogue/admin";
+import {
+  loadForEdit,
+  updateRecord,
+  ValidationFailed,
+  type EditableEntity,
+  type FieldErrors,
+} from "../../../domains/catalogue/editor";
+import { enforcePortal } from "../../../lib/http/portal";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+const perms = await loadPermissions(env.DB, Astro.locals.actor!.userId);
+if (!perms.has("catalogue.edit")) return new Response("Forbidden", { status: 403 });
+const entity = Astro.url.searchParams.get("entity") as EditableEntity | null;
+const id = Astro.url.searchParams.get("id") ?? "";
+if (!entity || !["model", "variant", "product", "service"].includes(entity))
+  return new Response(null, { status: 404 });
+
+let errors: FieldErrors = {};
+let banner: { tone: "ok" | "error"; text: string } | null = null;
+let submitted: Record<string, string> | null = null;
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const expected = Number(form.get("expected_updated_at"));
+  submitted = Object.fromEntries(
+    [...form.entries()]
+      .filter(([k]) => k !== "expected_updated_at")
+      .map(([k, v]) => [k, String(v)]),
+  );
+  try {
+    const res = await updateRecord(
+      env.DB,
+      Astro.locals.actor,
+      { entity, id, expectedUpdatedAt: expected, values: submitted },
+      Astro.locals.requestId,
+    );
+    banner = {
+      tone: "ok",
+      text: res.changed.length ? `Saved (${res.changed.join(", ")}).` : "No changes.",
+    };
+    submitted = null;
+  } catch (err) {
+    if (err instanceof ValidationFailed) {
+      errors = err.fields;
+      banner = { tone: "error", text: errors._form ?? "Please correct the highlighted fields." };
+    } else if (err instanceof CatalogueAdminError) {
+      banner = {
+        tone: "error",
+        text:
+          err.code === "stale"
+            ? "This record changed since you opened it. Reload to see the latest version."
+            : err.code === "forbidden"
+              ? "Editing a published record requires the catalogue.publish permission."
+              : "Could not save.",
+      };
+    } else throw err;
+  }
+}
+const rec = await loadForEdit(env.DB, entity, id);
+if (!rec) return new Response(null, { status: 404 });
+// Display units: scaled integers back to human units; submitted values win on validation errors.
+const show = (key: string, fromDb: string | number | null | undefined) =>
+  submitted && key in submitted ? submitted[key] : fromDb;
+const unit = (n: unknown, scale: number) => (typeof n === "number" ? String(n / scale) : "");
+const title = {
+  model: "Edit vehicle model",
+  variant: "Edit variant",
+  product: "Edit product",
+  service: "Edit service",
+}[entity];
+---
+
+<Private title={title} portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    ›{" "}
+    <a class="underline" href="/admin/catalogue">
+      Catalogue
+    </a>{" "}
+    › Edit
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">{title}</h1>
+  <p class="mt-1">
+    Status: <strong>{rec.publish_status}</strong>
+    {rec.publish_status === "published" &&
+      " — changes go live immediately and need catalogue.publish."}{" "}
+    Leave a value empty when it is unknown.
+  </p>
+  {banner && (
+    <p
+      role={banner.tone === "ok" ? "status" : "alert"}
+      class={`mt-4 rounded border-l-4 bg-white p-3 ${banner.tone === "ok" ? "border-brand" : "border-danger"}`}
+    >
+      {banner.text}
+    </p>
+  )}
+  <form method="post" class="mt-6 max-w-2xl space-y-4" novalidate>
+    <input type="hidden" name="expected_updated_at" value={String(rec.updated_at)} />
+    <FormField
+      name="name"
+      label="Name"
+      value={show("name", rec.name)}
+      error={errors.name}
+      required
+    />
+    {entity === "model" && (
+      <>
+        <FormField
+          name="summary"
+          label="Summary (public)"
+          type="textarea"
+          value={show("summary", rec.summary)}
+          error={errors.summary}
+          hint="At least 20 characters before publishing. No unverified specifications."
+        />
+        <FormField
+          name="lifecycle_status"
+          label="Lifecycle"
+          type="select"
+          value={show("lifecycle_status", rec.lifecycle_status)}
+          options={[
+            { value: "current", label: "Current" },
+            { value: "discontinued", label: "Discontinued" },
+            { value: "unknown", label: "Unknown" },
+          ]}
+        />
+      </>
+    )}
+    {entity === "variant" && (
+      <>
+        <FormField
+          name="year_from"
+          label="Year from"
+          type="number"
+          value={show("year_from", rec.year_from)}
+          error={errors.year_from}
+        />
+        <FormField
+          name="year_to"
+          label="Year to"
+          type="number"
+          value={show("year_to", rec.year_to)}
+          error={errors.year_to ?? errors._form}
+          hint="Empty = still current or unknown"
+        />
+        <FormField
+          name="oem_variant_code"
+          label="OEM variant code"
+          value={show("oem_variant_code", rec.oem_variant_code)}
+          error={errors.oem_variant_code}
+        />
+      </>
+    )}
+    {entity === "product" && (
+      <>
+        <p class="text-sm">SKU {rec.sku} (cannot be changed)</p>
+        <FormField
+          name="summary"
+          label="Summary (public)"
+          type="textarea"
+          value={show("summary", rec.summary)}
+          error={errors.summary}
+        />
+        <FormField
+          name="manufacturer"
+          label="Manufacturer"
+          value={show("manufacturer", rec.manufacturer)}
+          error={errors.manufacturer}
+        />
+        <FormField
+          name="oem_part_number"
+          label="OEM part number"
+          value={show("oem_part_number", rec.oem_part_number)}
+          error={errors.oem_part_number}
+        />
+        <FormField
+          name="condition"
+          label="Condition"
+          type="select"
+          value={show("condition", rec.condition)}
+          options={[
+            { value: "new", label: "New" },
+            { value: "refurbished", label: "Refurbished" },
+          ]}
+        />
+        <FormField
+          name="risk_class"
+          label="Risk class"
+          type="select"
+          value={show("risk_class", rec.risk_class)}
+          options={[
+            { value: "low", label: "Low" },
+            { value: "medium", label: "Medium" },
+            { value: "high_voltage", label: "High voltage" },
+          ]}
+        />
+        <FormField
+          name="sale_mode"
+          label="Sale mode"
+          type="select"
+          value={show("sale_mode", rec.sale_mode)}
+          error={errors._form}
+          options={[
+            { value: "quote", label: "Quote only" },
+            { value: "installation_only", label: "Installation only" },
+            { value: "checkout", label: "Checkout (needs price; never high voltage)" },
+          ]}
+        />
+        <FormField
+          name="price_inr"
+          label="Price (₹, incl. tax policy TBD)"
+          type="number"
+          value={show("price_inr", unit(rec.price_paise, 100))}
+          error={errors.price_inr}
+          hint="Only a confirmed real price. Empty = price on request."
+        />
+        <FormField
+          name="voltage_v"
+          label="Nominal voltage (V)"
+          type="number"
+          value={show("voltage_v", unit(rec.voltage_mv, 1000))}
+          error={errors.voltage_v}
+        />
+        <FormField
+          name="capacity_ah"
+          label="Capacity (Ah)"
+          type="number"
+          value={show("capacity_ah", unit(rec.capacity_mah, 1000))}
+          error={errors.capacity_ah}
+        />
+        <FormField
+          name="energy_kwh"
+          label="Energy (kWh)"
+          type="number"
+          value={show("energy_kwh", unit(rec.energy_wh, 1000))}
+          error={errors.energy_kwh}
+        />
+        <FormField
+          name="chemistry"
+          label="Chemistry"
+          value={show("chemistry", rec.chemistry)}
+          error={errors.chemistry}
+        />
+        <FormField
+          name="connector"
+          label="Connector"
+          value={show("connector", rec.connector)}
+          error={errors.connector}
+        />
+      </>
+    )}
+    {entity === "service" && (
+      <>
+        <FormField
+          name="summary"
+          label="Summary (public)"
+          type="textarea"
+          value={show("summary", rec.summary)}
+          error={errors.summary}
+          required
+          hint="At least 20 characters. No DIY repair instructions."
+        />
+        <FormField
+          name="hazard_class"
+          label="Hazard class"
+          type="select"
+          value={show("hazard_class", rec.hazard_class)}
+          options={[
+            { value: "high_voltage", label: "High voltage" },
+            { value: "standard", label: "Standard" },
+          ]}
+        />
+      </>
+    )}
+    <button type="submit" class="min-h-11 rounded bg-brand px-5 font-semibold text-white">
+      Save
+    </button>
+  </form>
+</Private>

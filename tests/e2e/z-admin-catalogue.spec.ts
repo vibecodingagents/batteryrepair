@@ -81,6 +81,27 @@ test("catalogue admin: publish a second city by data, review fitment, preview an
   await expect(page.getByTestId("import-counts")).toContainText("Errors: 1");
   await expect(page.getByRole("button", { name: /Commit/ })).toHaveCount(0);
 
+  // Field editing: open a draft model's edit form and save without changes.
+  await page.goto("/admin/catalogue");
+  await page
+    .locator('tr[data-row="model:Example EV Co (synthetic) Draft D9"]')
+    .getByRole("link", { name: "Edit" })
+    .click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Edit vehicle model");
+  await page
+    .getByLabel("Summary (public)")
+    .fill("Synthetic draft scooter model used for end-to-end tests.");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Saved (summary)");
+
+  // Analytics overview: honest statuses, never fake zeros.
+  await page.goto("/admin/analytics");
+  await expect(page).toHaveURL(/\/admin\/analytics\/overview$/);
+  await expect(
+    page.locator('[data-integration="GA4 reporting (Data API)"] [data-status]'),
+  ).toHaveText("Not configured");
+  await expect(page.locator('[data-panel="leads"]')).toContainText("Not available yet");
+
   // Restore state.
   await page.goto("/admin/catalogue/fitment");
   await page

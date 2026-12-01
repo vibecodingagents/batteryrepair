@@ -197,3 +197,14 @@ describe("browser client allowlist stays in sync with the server registry", () =
     expect([...CLIENT_EVENTS].sort()).toEqual(browserAllowed);
   });
 });
+
+describe("analytics overview helpers", () => {
+  it("computes the last 30 completed IST days", async () => {
+    const { lastCompletedIstDays } = await import("../../src/domains/analytics/overview");
+    // 2026-12-01 03:00 IST = 2026-11-30 21:30 UTC
+    const i = lastCompletedIstDays(30, Date.UTC(2026, 10, 30, 21, 30));
+    expect(i.end).toBe("2026-11-30");
+    expect(i.start).toBe("2026-11-01");
+    expect(i.endMs - i.startMs).toBe(30 * 86400000);
+  });
+});
