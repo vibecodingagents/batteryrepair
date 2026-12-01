@@ -10,6 +10,7 @@ import { validSlug } from "../../domains/catalogue/visibility";
 import { SERVICE_NOTICE_VERSION } from "../../domains/leads/rules";
 import { demoOf } from "../../lib/http/page";
 import { turnstileModeFor } from "../../lib/http/turnstile-mode";
+import { loadEffectivePolicy } from "../../domains/auth-policy/repository";
 
 interface Props {
   kind: "repair" | "quote" | "fleet";
@@ -29,7 +30,15 @@ const product =
   productSlug && validSlug(productSlug) ? await getProduct(env.DB, productSlug, demo) : null;
 const turnstile = turnstileModeFor(config);
 const paused = config.capabilityPauses.has("repair.intake");
-const open = !paused && turnstile.mode === "synthetic";
+const signedInCustomer = Astro.locals.actor?.profileStatus === "active";
+let guestAllowed = false;
+try {
+  guestAllowed = (await loadEffectivePolicy(env.DB, config)).methods.auth_guest_booking.effective;
+} catch {
+  guestAllowed = false; // fail closed
+}
+const open = !paused && turnstile.mode === "synthetic" && (signedInCustomer || guestAllowed);
+const needsSignIn = !paused && turnstile.mode === "synthetic" && !signedInCustomer && !guestAllowed;
 // Query-dependent (product) and form pages are never shared-cached.
 Astro.response.headers.set("Cache-Control", "private, no-store");
 ---
@@ -54,6 +63,14 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
           <p class="mt-4">This form needs JavaScript. Please enable it to send a request.</p>
         </noscript>
       </>
+    ) : needsSignIn ? (
+      <p role="status" data-testid="intake-sign-in">
+        Please{" "}
+        <a class="underline" href={`/login?returnTo=${encodeURIComponent(path)}`}>
+          sign in
+        </a>{" "}
+        to send a request.
+      </p>
     ) : (
       <p role="status" data-testid="intake-unavailable">
         Online requests are temporarily unavailable. Please try again later.

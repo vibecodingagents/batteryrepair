@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { loadEffectivePolicy, PolicyUnavailableError } from "../auth-policy/repository";
 import type { Actor } from "../identity/actor";
 import { createGuestSession, grantGuestAccess, resolveGuestSession } from "../identity/guest";
 import type { ServerConfig } from "../../lib/env";
@@ -87,7 +88,7 @@ export type IntakeResult =
       guestToken: string | null;
       guestExpiresAt: number | null;
     }
-  | { ok: false; status: 400 | 403 | 429; code: string; fields?: Record<string, string> };
+  | { ok: false; status: 400 | 403 | 429 | 503; code: string; fields?: Record<string, string> };
 
 interface Resolved {
   stateId: string | null;
@@ -251,6 +252,22 @@ export async function submitEnquiry(
       guestExpiresAt: null,
     };
 
+  // Doc 50: guests may enquire only while guest booking is effective; a
+  // signed-in active customer is never blocked by the guest toggle.
+  const customerUserId =
+    ctx.actor && ctx.actor.profileStatus === "active" ? ctx.actor.userId : null;
+  if (!customerUserId) {
+    try {
+      const policy = await loadEffectivePolicy(db, config);
+      if (!policy.methods.auth_guest_booking.effective)
+        return { ok: false, status: 403, code: "sign_in_required" };
+    } catch (err) {
+      if (err instanceof PolicyUnavailableError)
+        return { ok: false, status: 503, code: "unavailable" };
+      throw err;
+    }
+  }
+
   const secret = config.authSecret;
   if (
     !(await consumeRate(
@@ -291,8 +308,6 @@ export async function submitEnquiry(
     vehicle: r.variantId ? "variant" : i.vehicleText ? "text" : "none",
     window: i.preferredWindow,
   });
-  const customerUserId =
-    ctx.actor && ctx.actor.profileStatus === "active" ? ctx.actor.userId : null;
   const leadId = crypto.randomUUID();
   const reference = newLeadReference();
   const evidence = customerUserId

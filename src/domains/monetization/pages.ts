@@ -62,6 +62,8 @@ export const ROUTE_PAGE_KINDS: Record<string, PageKind> = {
   "/admin/catalogue/new": "private_portal",
   "/admin/analytics": "private_portal",
   "/admin/analytics/overview": "private_portal",
+  "/admin/leads": "private_portal",
+  "/admin/leads/[reference]": "private_portal",
   "/robots.txt": "machine",
 };
 

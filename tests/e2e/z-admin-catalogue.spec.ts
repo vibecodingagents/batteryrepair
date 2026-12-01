@@ -38,6 +38,8 @@ test("catalogue admin: publish a second city by data, review fitment, preview an
   await page.getByLabel("6-digit code").fill(totp(secret));
   await page.getByRole("button", { name: "Verify" }).click();
   await expect(page).toHaveURL(/\/admin\/locations$/);
+  // Catalogue admins have no lead-inbox grant (least privilege).
+  expect((await page.request.get("/admin/leads")).status()).toBe(403);
 
   // Doc 61: a second city goes live through records only (no source changes).
   expect((await page.request.get("/karnataka/mysore")).status()).toBe(404);

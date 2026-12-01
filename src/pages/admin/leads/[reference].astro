@@ -1,0 +1,361 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import {
+  ATTEMPT_CHANNELS,
+  ATTEMPT_OUTCOMES,
+  getLeadDetail,
+  LeadCrmError,
+  LOST_REASONS,
+  revealContact,
+} from "../../../domains/leads/crm";
+import { enforcePortal } from "../../../lib/http/portal";
+import { sameOrigin } from "../../../lib/http/guards";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+const reference = Astro.params.reference ?? "";
+const { actor, requestId, config } = Astro.locals;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+
+let lead;
+let revealed: { phone: string; email: string | null } | null = null;
+try {
+  // Reveal is a same-origin POST to this page, audited before data is read.
+  if (Astro.request.method === "POST") {
+    if (!sameOrigin(Astro.request, config.appBaseUrl))
+      return new Response("Forbidden", { status: 403 });
+    const form = await Astro.request.formData();
+    if (form.get("action") === "reveal")
+      revealed = await revealContact(env.DB, actor, reference, requestId);
+  }
+  lead = await getLeadDetail(env.DB, actor, reference);
+} catch (err) {
+  if (err instanceof LeadCrmError && err.code === "forbidden")
+    return new Response("Forbidden", { status: 403 });
+  if (err instanceof LeadCrmError && err.code === "not_found") lead = null;
+  else throw err;
+}
+if (!lead) return new Response("Not found", { status: 404 });
+
+const MESSAGES: Record<string, string> = {
+  forbidden: "You do not have permission for this action.",
+  invalid:
+    "Some details are missing. Status changes to lost need a reason code; spam and reopening need a note; duplicates need the original reference.",
+  not_found: "That lead no longer exists.",
+  transition_not_allowed: "That change is not allowed in the current status.",
+  stale: "This lead changed in the meantime. Review the latest details and try again.",
+};
+const qp = Astro.url.searchParams;
+const error = qp.get("error");
+const label = (s: string | null) => (s ?? "—").replaceAll("_", " ");
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+const input = "min-h-11 rounded border border-black/30 px-2";
+---
+
+<Private title={`Lead ${lead.reference}`} portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    ›{" "}
+    <a class="underline" href="/admin/leads">
+      Leads
+    </a>{" "}
+    › {lead.reference}
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">
+    Lead <span class="font-mono">{lead.reference}</span>
+    {lead.isDemo && <span class="ml-2 rounded bg-black/10 px-2 text-sm">DEMO</span>}
+  </h1>
+  <p class="mt-1">
+    <span data-testid="lead-status">{label(lead.status)}</span> · {label(lead.kind)} ·
+    {lead.priority === "urgent" ? (
+      <strong class="text-danger">Urgent — safety concern reported</strong>
+    ) : (
+      "Normal priority"
+    )}{" "}
+    · score {lead.score}
+  </p>
+  {qp.get("ok") && (
+    <p role="status" class="mt-3 rounded border-l-4 border-brand bg-white p-3">
+      Saved.
+    </p>
+  )}
+  {error && (
+    <p role="alert" class="mt-3 rounded border-l-4 border-danger bg-white p-3">
+      {MESSAGES[error] ?? "Action failed."}
+    </p>
+  )}
+
+  <div class="mt-6 grid gap-6 lg:grid-cols-2">
+    <section aria-labelledby="h-contact" class="rounded bg-white p-4">
+      <h2 id="h-contact" class="text-lg font-semibold">
+        Contact
+      </h2>
+      <dl class="mt-2 grid grid-cols-[8rem_1fr] gap-1">
+        <dt>Name</dt>
+        <dd>{lead.contact.name}</dd>
+        {lead.contact.company && (
+          <>
+            <dt>Company</dt>
+            <dd>{lead.contact.company}</dd>
+          </>
+        )}
+        <dt>Phone</dt>
+        <dd class="font-mono" data-testid="lead-phone">
+          {revealed ? revealed.phone : lead.contact.maskedPhone}
+        </dd>
+        <dt>Email</dt>
+        <dd class="font-mono">
+          {revealed ? (revealed.email ?? "—") : (lead.contact.maskedEmail ?? "—")}
+        </dd>
+      </dl>
+      {!revealed && (
+        <form method="post" class="mt-3">
+          <input type="hidden" name="action" value="reveal" />
+          <button class="min-h-11 rounded border border-graphite px-4">
+            Show full contact details (audited)
+          </button>
+        </form>
+      )}
+      <h3 class="mt-4 font-semibold">Consents</h3>
+      <ul class="list-disc pl-5 text-sm">
+        {lead.consents.map((c) => (
+          <li>
+            {label(c.scope)}: {c.status} (notice {c.version}, {fmt(c.at)})
+          </li>
+        ))}
+      </ul>
+      <p class="mt-2 text-sm">
+        Referral interest is not permission to share details with any partner.
+      </p>
+    </section>
+
+    <section aria-labelledby="h-request" class="rounded bg-white p-4">
+      <h2 id="h-request" class="text-lg font-semibold">
+        Request
+      </h2>
+      <dl class="mt-2 grid grid-cols-[8rem_1fr] gap-1">
+        <dt>Received</dt>
+        <dd>{fmt(lead.receivedAt)}</dd>
+        <dt>Issue</dt>
+        <dd>{label(lead.symptom)}</dd>
+        <dt>Vehicle</dt>
+        <dd>
+          {lead.vehicle.variant ?? lead.vehicle.text ?? lead.vehicle.category ?? "Not specified"}
+        </dd>
+        <dt>Service</dt>
+        <dd>{lead.service ?? "—"}</dd>
+        {lead.product && (
+          <>
+            <dt>Product</dt>
+            <dd>{lead.product}</dd>
+          </>
+        )}
+        <dt>Location</dt>
+        <dd>
+          {[lead.location.area, lead.location.city, lead.location.state]
+            .filter(Boolean)
+            .join(", ") || "—"}
+          {lead.pin && ` · PIN ${lead.pin}`}
+        </dd>
+        <dt>Mode</dt>
+        <dd>
+          {label(lead.serviceMode)} · {label(lead.preferredWindow)}
+        </dd>
+        <dt>In coverage</dt>
+        <dd>{lead.eligibleAtIntake ? "Yes" : "No"}</dd>
+        {lead.fleetSize !== null && (
+          <>
+            <dt>Fleet size</dt>
+            <dd>{lead.fleetSize}</dd>
+          </>
+        )}
+        <dt>Owner</dt>
+        <dd>{lead.owner?.name ?? "Unassigned"}</dd>
+        {lead.lostReason && (
+          <>
+            <dt>Lost reason</dt>
+            <dd>{label(lead.lostReason)}</dd>
+          </>
+        )}
+        {lead.duplicateOfReference && (
+          <>
+            <dt>Duplicate of</dt>
+            <dd>
+              <a class="underline" href={`/admin/leads/${lead.duplicateOfReference}`}>
+                {lead.duplicateOfReference}
+              </a>
+            </dd>
+          </>
+        )}
+      </dl>
+      {lead.description && (
+        <>
+          <h3 class="mt-3 font-semibold">Customer's description</h3>
+          <p class="whitespace-pre-line text-sm">{lead.description}</p>
+        </>
+      )}
+      {lead.owner?.id !== actor!.userId &&
+        ["new", "needs_info", "qualified", "in_house"].includes(lead.status) && (
+          <form method="post" action="/api/v1/admin/leads/actions" class="mt-3">
+            <input type="hidden" name="action" value="assign" />
+            <input type="hidden" name="reference" value={lead.reference} />
+            <input type="hidden" name="version" value={lead.version} />
+            <button class="min-h-11 rounded border border-graphite px-4">Assign to me</button>
+          </form>
+        )}
+    </section>
+
+    <section aria-labelledby="h-attempt" class="rounded bg-white p-4">
+      <h2 id="h-attempt" class="text-lg font-semibold">
+        Contact attempts
+      </h2>
+      {["new", "needs_info", "qualified", "in_house"].includes(lead.status) && (
+        <form
+          method="post"
+          action="/api/v1/admin/leads/actions"
+          class="mt-2 flex flex-wrap items-end gap-2"
+        >
+          <input type="hidden" name="action" value="attempt" />
+          <input type="hidden" name="reference" value={lead.reference} />
+          <label class="flex flex-col text-sm">
+            Channel
+            <select name="channel" class={input}>
+              {ATTEMPT_CHANNELS.map((c) => (
+                <option value={c}>{label(c)}</option>
+              ))}
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Outcome
+            <select name="outcome" class={input}>
+              {ATTEMPT_OUTCOMES.map((o) => (
+                <option value={o}>{label(o)}</option>
+              ))}
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Note (optional)
+            <input name="note" maxlength="500" class={input} />
+          </label>
+          <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+            Record attempt
+          </button>
+        </form>
+      )}
+      <ul class="mt-3 space-y-1 text-sm" data-testid="attempts">
+        {lead.attempts.length === 0 ? (
+          <li>No attempts yet.</li>
+        ) : (
+          lead.attempts.map((a) => (
+            <li>
+              {fmt(a.at)} — {label(a.channel)}: {label(a.outcome)} by {a.actor}
+              {a.note && ` — ${a.note}`}
+            </li>
+          ))
+        )}
+      </ul>
+      <h3 class="mt-4 font-semibold">Tasks</h3>
+      <ul class="space-y-1 text-sm">
+        {lead.tasks.map((t) => (
+          <li class="flex flex-wrap items-center gap-2">
+            <span>
+              {label(t.kind)} — due {fmt(t.dueAt)} —{" "}
+              <span class={t.overdue ? "font-semibold text-danger" : ""}>
+                {t.overdue ? "overdue" : t.state}
+              </span>
+            </span>
+            {t.state === "open" && t.kind !== "first_contact" && (
+              <form method="post" action="/api/v1/admin/leads/actions">
+                <input type="hidden" name="action" value="task" />
+                <input type="hidden" name="reference" value={lead.reference} />
+                <input type="hidden" name="taskId" value={t.id} />
+                <button class="min-h-11 underline">Mark done</button>
+              </form>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section aria-labelledby="h-status" class="rounded bg-white p-4">
+      <h2 id="h-status" class="text-lg font-semibold">
+        Change status
+      </h2>
+      {lead.allowedTransitions.length === 0 ? (
+        <p class="mt-2 text-sm">No further changes are available.</p>
+      ) : (
+        <form method="post" action="/api/v1/admin/leads/actions" class="mt-2 space-y-2">
+          <input type="hidden" name="action" value="status" />
+          <input type="hidden" name="reference" value={lead.reference} />
+          <input type="hidden" name="version" value={lead.version} />
+          <label class="flex flex-col text-sm">
+            New status
+            <select name="to" class={input}>
+              {lead.allowedTransitions.map((s) => (
+                <option value={s}>{label(s)}</option>
+              ))}
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Lost reason (required for lost)
+            <select name="lostReason" class={input}>
+              <option value="">—</option>
+              {LOST_REASONS.map((r) => (
+                <option value={r}>{label(r)}</option>
+              ))}
+            </select>
+          </label>
+          <label class="flex flex-col text-sm">
+            Original reference (required for duplicate)
+            <input name="duplicateOf" maxlength="11" class={input} placeholder="BR-XXXXXXXX" />
+          </label>
+          <label class="flex flex-col text-sm">
+            Note (required for spam or reopening)
+            <input name="reason" maxlength="300" class={input} />
+          </label>
+          <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+            Update status
+          </button>
+        </form>
+      )}
+      {lead.possibleDuplicates.length > 0 && (
+        <>
+          <h3 class="mt-4 font-semibold">Possible duplicates (same phone, last 30 days)</h3>
+          <ul class="text-sm" data-testid="possible-duplicates">
+            {lead.possibleDuplicates.map((d) => (
+              <li>
+                <a class="font-mono underline" href={`/admin/leads/${d.reference}`}>
+                  {d.reference}
+                </a>{" "}
+                — {label(d.status)}, {fmt(d.receivedAt)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  </div>
+
+  <section aria-labelledby="h-history" class="mt-6 rounded bg-white p-4">
+    <h2 id="h-history" class="text-lg font-semibold">
+      History
+    </h2>
+    <ul class="mt-2 space-y-1 text-sm">
+      {lead.events.map((e) => (
+        <li>
+          {fmt(e.at)} — {label(e.type)}
+          {e.from || e.to ? ` (${label(e.from)} → ${label(e.to)})` : ""}
+          {e.reason && ` — ${e.reason}`}
+          {e.actor && ` by ${e.actor}`}
+        </li>
+      ))}
+    </ul>
+  </section>
+</Private>

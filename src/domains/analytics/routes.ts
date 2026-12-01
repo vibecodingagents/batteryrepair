@@ -92,6 +92,9 @@ export const ROUTE_REGISTRY: Record<string, RouteTracking> = {
   "/admin/catalogue/new": { kind: "excluded", reason: "private" },
   "/admin/analytics": { kind: "excluded", reason: "private" },
   "/admin/analytics/overview": { kind: "excluded", reason: "private" },
+  "/admin/leads": { kind: "excluded", reason: "private" },
+  "/admin/leads/[reference]": { kind: "excluded", reason: "private" },
+  "/api/v1/admin/leads/actions": { kind: "excluded", reason: "api" },
   "/robots.txt": { kind: "excluded", reason: "machine" },
 };
 

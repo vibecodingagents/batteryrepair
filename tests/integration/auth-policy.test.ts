@@ -90,8 +90,14 @@ describe("seeded policy and effective state (doc 50 §2, §8)", () => {
         readiness: "planned",
       });
     }
+    // Guest booking is released by INQUIRY-CRM and depends on abuse protection.
     expect(p.methods.auth_guest_booking).toMatchObject({
       desired: true,
+      effective: true,
+      implemented: true,
+      readiness: "ready_synthetic",
+    });
+    expect(p.methods.auth_guest_checkout).toMatchObject({
       effective: false,
       readiness: "blocked_dependency",
     });
@@ -104,7 +110,7 @@ describe("seeded policy and effective state (doc 50 §2, §8)", () => {
       emailPassword: true,
       google: false,
       passwordReset: true,
-      guestBooking: false,
+      guestBooking: true,
       guestCheckout: false,
     });
   });

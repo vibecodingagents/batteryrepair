@@ -306,3 +306,37 @@ describe("enquiry confirmation access (doc 50 guest isolation)", () => {
     ).toBeNull();
   });
 });
+
+describe("guest booking policy gate (doc 50)", () => {
+  it("denies guests when guest booking is switched off; signed-in customers still enquire", async () => {
+    const off = parseServerConfig({
+      ...(env as unknown as Record<string, unknown>),
+      AUTH_DISABLED_METHODS: "auth_guest_booking",
+    });
+    const guest = await submitEnquiry(env.DB, off, body(), {
+      ip: nextIp(),
+      actor: null,
+      guestToken: null,
+    });
+    expect(guest).toMatchObject({ ok: false, status: 403, code: "sign_in_required" });
+    await env.DB.prepare(
+      "INSERT INTO user (id,name,email,email_verified,created_at,updated_at) VALUES ('u-cust2','C','cust2@example.test',1,0,0) ON CONFLICT DO NOTHING",
+    ).run();
+    const actor: Actor = {
+      userId: "u-cust2",
+      sessionId: "s",
+      emailVerified: true,
+      profileStatus: "active",
+      memberships: [],
+      mfaAssured: false,
+      mfaVerifiedAt: null,
+      twoFactorEnabled: false,
+    };
+    const customer = await submitEnquiry(env.DB, off, body(), {
+      ip: nextIp(),
+      actor,
+      guestToken: null,
+    });
+    expect(customer.ok).toBe(true);
+  });
+});

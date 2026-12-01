@@ -118,6 +118,55 @@ test("admin must enroll TOTP, then needs TOTP on every new sign-in; private page
   await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Admin dashboard");
   expect(hits).toEqual([]);
+
+  // INQUIRY-CRM staff inbox: a guest enquiry arrives masked; reveal is audited.
+  const created = await page.request.post("/api/v1/leads", {
+    headers: {
+      Origin: new URL(page.url()).origin,
+      "x-turnstile-token": "local-synthetic-turnstile-pass",
+    },
+    data: {
+      kind: "repair",
+      idempotencyKey: crypto.randomUUID(),
+      categorySlug: "electric-scooters",
+      symptom: "reduced_range",
+      safety: { heat: false, smoke: false, swelling: false, water: false, fire: false },
+      stateSlug: "karnataka",
+      citySlug: "bangalore",
+      serviceMode: "workshop",
+      preferredWindow: "asap",
+      name: "Inbox Demo",
+      phone: "9000000199",
+      email: "",
+      noticeAccepted: true,
+      noticeVersion: "2026-12-draft-1",
+      marketingOptIn: false,
+      referralInterest: false,
+      website: "",
+    },
+  });
+  expect(created.status()).toBe(201);
+  const { reference } = (await created.json()) as { reference: string };
+  await page.goto("/admin");
+  await expect(page.getByTestId("lead-summary")).toBeVisible();
+  await page.getByRole("link", { name: "Lead inbox" }).click();
+  const row = page.getByTestId("lead-row").filter({ hasText: reference });
+  await expect(row).toContainText("+91 ••••• 199");
+  await row.getByRole("link", { name: reference }).click();
+  await expect(page.getByTestId("lead-phone")).toHaveText("+91 ••••• 199");
+  await page.getByRole("button", { name: "Show full contact details (audited)" }).click();
+  await expect(page.getByTestId("lead-phone")).toHaveText("+919000000199");
+  await page.getByLabel("Outcome").selectOption("no_answer");
+  await page.getByRole("button", { name: "Record attempt" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await expect(page.getByTestId("attempts")).toContainText("phone: no answer");
+  await page.getByLabel("New status").selectOption("qualified");
+  await page.getByRole("button", { name: "Update status" }).click();
+  await expect(page.getByTestId("lead-status")).toHaveText("qualified");
+  await page.getByLabel("New status").selectOption("lost");
+  await page.getByRole("button", { name: "Update status" }).click();
+  await expect(page.getByRole("alert")).toContainText("need a reason code");
+  expect(hits).toEqual([]);
   // Authentication Settings (doc 50): security admin with fresh TOTP.
   await page.goto("/admin/settings/authentication");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Authentication Settings");
@@ -189,7 +238,7 @@ test("auth pages: neutral register/reset, honest method availability, gated libr
   expect(caps).toMatchObject({
     emailPassword: true,
     google: false,
-    guestBooking: false,
+    guestBooking: true,
     guestCheckout: false,
   });
   expect((await request.post("/api/auth/two-factor/disable", { data: {} })).status()).toBe(404);

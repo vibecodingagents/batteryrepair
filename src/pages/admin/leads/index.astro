@@ -1,0 +1,161 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import { listInbox, LeadCrmError, type InboxFilters } from "../../../domains/leads/crm";
+import type { LeadStatus } from "../../../domains/leads/rules";
+import { enforcePortal } from "../../../lib/http/portal";
+const denied = enforcePortal(Astro, "admin");
+if (denied) return denied;
+const p = Astro.url.searchParams;
+const STATUS_OPTIONS = [
+  "open",
+  "new",
+  "needs_info",
+  "qualified",
+  "in_house",
+  "won",
+  "lost",
+  "closed",
+  "duplicate",
+  "spam",
+] as const;
+const KINDS = ["repair", "quote", "fleet", "unserved"] as const;
+const statusParam = p.get("status") ?? "open";
+const kindParam = p.get("kind") ?? "";
+const filters: InboxFilters = {
+  status: (STATUS_OPTIONS as readonly string[]).includes(statusParam)
+    ? (statusParam as LeadStatus | "open")
+    : "open",
+  ...((KINDS as readonly string[]).includes(kindParam)
+    ? { kind: kindParam as (typeof KINDS)[number] }
+    : {}),
+  urgent: p.get("urgent") === "1",
+  overdue: p.get("overdue") === "1",
+  ...(p.get("ref") ? { reference: (p.get("ref") ?? "").trim().toUpperCase() } : {}),
+};
+let rows;
+try {
+  rows = await listInbox(env.DB, Astro.locals.actor, filters);
+} catch (err) {
+  if (err instanceof LeadCrmError) return new Response("Forbidden", { status: 403 });
+  throw err;
+}
+const label = (s: string) => s.replaceAll("_", " ");
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+---
+
+<Private title="Leads" portal="Admin">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/admin">
+      Admin
+    </a>{" "}
+    › Leads
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">Lead inbox</h1>
+  <p class="mt-1 text-sm">
+    Contact details are masked. Opening full contact details is recorded in the audit log.
+  </p>
+  <form method="get" class="mt-4 flex flex-wrap items-end gap-3" aria-label="Filter leads">
+    <label class="flex flex-col text-sm">
+      Status
+      <select name="status" class="min-h-11 rounded border border-black/30 px-2">
+        {STATUS_OPTIONS.map((s) => (
+          <option value={s} selected={filters.status === s}>
+            {label(s)}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label class="flex flex-col text-sm">
+      Type
+      <select name="kind" class="min-h-11 rounded border border-black/30 px-2">
+        <option value="">All</option>
+        {KINDS.map((k) => (
+          <option value={k} selected={filters.kind === k}>
+            {label(k)}
+          </option>
+        ))}
+      </select>
+    </label>
+    <label class="flex items-center gap-2 text-sm">
+      <input type="checkbox" name="urgent" value="1" checked={filters.urgent} class="h-5 w-5" />{" "}
+      Urgent only
+    </label>
+    <label class="flex items-center gap-2 text-sm">
+      <input type="checkbox" name="overdue" value="1" checked={filters.overdue} class="h-5 w-5" />{" "}
+      Overdue first contact
+    </label>
+    <label class="flex flex-col text-sm">
+      Reference
+      <input
+        name="ref"
+        value={p.get("ref") ?? ""}
+        maxlength="11"
+        class="min-h-11 rounded border border-black/30 px-2"
+        placeholder="BR-XXXXXXXX"
+      />
+    </label>
+    <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">Apply</button>
+  </form>
+  <p class="mt-4 text-sm" role="status">
+    {rows.length} lead{rows.length === 1 ? "" : "s"}
+    {rows.length === 200 ? " (first 200)" : ""}
+  </p>
+  {rows.length === 0 ? (
+    <p class="mt-2">No leads match these filters.</p>
+  ) : (
+    <div class="mt-2 overflow-x-auto">
+      <table class="w-full min-w-[720px] text-left text-sm">
+        <thead>
+          <tr class="border-b border-black/20">
+            <th class="p-2">Reference</th>
+            <th class="p-2">Type</th>
+            <th class="p-2">Status</th>
+            <th class="p-2">Priority</th>
+            <th class="p-2">City</th>
+            <th class="p-2">Contact</th>
+            <th class="p-2">Received</th>
+            <th class="p-2">First contact due</th>
+            <th class="p-2">Owner</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr class="border-b border-black/10" data-testid="lead-row">
+              <td class="p-2">
+                <a class="font-mono underline" href={`/admin/leads/${r.reference}`}>
+                  {r.reference}
+                </a>
+                {r.isDemo && <span class="ml-1 rounded bg-black/10 px-1 text-xs">DEMO</span>}
+              </td>
+              <td class="p-2">{label(r.kind)}</td>
+              <td class="p-2">{label(r.status)}</td>
+              <td class="p-2">
+                {r.priority === "urgent" ? <strong class="text-danger">Urgent</strong> : "Normal"}
+              </td>
+              <td class="p-2">{r.city ?? "—"}</td>
+              <td class="p-2 font-mono">{r.maskedPhone}</td>
+              <td class="p-2">{fmt(r.receivedAt)}</td>
+              <td class="p-2">
+                {r.firstContactDue === null ? (
+                  "Done"
+                ) : (
+                  <span class={r.overdue ? "font-semibold text-danger" : ""}>
+                    {fmt(r.firstContactDue)}
+                    {r.overdue && " (overdue)"}
+                  </span>
+                )}
+              </td>
+              <td class="p-2">{r.ownerName ?? "Unassigned"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</Private>

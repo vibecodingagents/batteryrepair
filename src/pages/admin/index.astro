@@ -2,9 +2,17 @@
 import Private from "../../layouts/Private.astro";
 import { enforcePortal } from "../../lib/http/portal";
 import SignOutButton from "../../components/react/SignOutButton";
+import { env } from "cloudflare:workers";
+import { loadPermissions } from "../../domains/catalogue/admin";
+import { inboxSummary } from "../../domains/leads/crm";
 const denied = enforcePortal(Astro, "admin");
 if (denied) return denied;
 const actor = Astro.locals.actor!;
+const canLeads = (await loadPermissions(env.DB, actor.userId)).has("leads.intake");
+const summary = canLeads
+  ? await inboxSummary(env.DB, actor, { cohortStart: Date.now() - 30 * 86400_000 })
+  : null;
+const mins = (ms: number | null) => (ms === null ? "—" : `${Math.round(ms / 60_000)} min`);
 ---
 
 <Private title="Admin" portal="Admin">
@@ -13,12 +21,55 @@ const actor = Astro.locals.actor!;
     Signed in with verified email and authenticator. Roles:{" "}
     {actor.memberships.map((m) => m.role).join(", ")}
   </p>
+  {summary && (
+    <section aria-labelledby="h-leads" class="mt-4 rounded bg-white p-4">
+      <h2 id="h-leads" class="text-lg font-semibold">
+        <a class="underline" href="/admin/leads">
+          Leads
+        </a>
+      </h2>
+      <dl class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="lead-summary">
+        <div>
+          <dt class="text-sm">Open</dt>
+          <dd class="text-xl font-bold">{summary.open}</dd>
+        </div>
+        <div>
+          <dt class="text-sm">New today</dt>
+          <dd class="text-xl font-bold">{summary.newToday}</dd>
+        </div>
+        <div>
+          <dt class="text-sm">Urgent open</dt>
+          <dd class="text-xl font-bold">{summary.urgentOpen}</dd>
+        </div>
+        <div>
+          <dt class="text-sm">Overdue first contact</dt>
+          <dd class="text-xl font-bold">
+            <a class="underline" href="/admin/leads?overdue=1">
+              {summary.overdueFirstContact}
+            </a>
+          </dd>
+        </div>
+      </dl>
+      <p class="mt-2 text-sm">
+        Lead received → first attempt (last 30 days): p50 {mins(summary.firstAttempt.p50Ms)}, p90{" "}
+        {mins(summary.firstAttempt.p90Ms)} from {summary.firstAttempt.sample} lead(s);{" "}
+        {summary.firstAttempt.awaiting} awaiting a first attempt. Excludes duplicates and spam.
+      </p>
+    </section>
+  )}
   <ul class="mt-4 list-disc pl-6">
     <li>
       <a class="text-brand underline" href="/admin/settings/authentication">
         Authentication Settings
       </a>
     </li>
+    {canLeads && (
+      <li>
+        <a class="text-brand underline" href="/admin/leads">
+          Lead inbox
+        </a>
+      </li>
+    )}
     <li>
       <a class="text-brand underline" href="/admin/catalogue">
         Catalogue

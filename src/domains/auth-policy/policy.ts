@@ -53,15 +53,15 @@ export const LOCKED_KEYS: ReadonlySet<PolicyKey> = new Set([
 
 /**
  * Whether the application actually implements each method in this release.
- * OTP methods are Planned (AUTH-*-OTP gates); guest flows depend on the
- * INQUIRY-CRM / STORE-CHECKOUT business features that are not built yet.
+ * OTP methods are Planned (AUTH-*-OTP gates). Guest booking is implemented
+ * by INQUIRY-CRM; guest checkout waits for STORE-CHECKOUT.
  */
 export const IMPLEMENTED: Readonly<Record<PolicyKey, boolean>> = {
   auth_email_password: true,
   auth_google: true,
   auth_verify_email: true,
   auth_password_reset: true,
-  auth_guest_booking: false,
+  auth_guest_booking: true,
   auth_guest_checkout: false,
   auth_email_otp: false,
   auth_sms: false,
@@ -254,6 +254,10 @@ export function computeEffective(
           ? readiness.turnstile
           : readiness.email_sender;
       if (!isReady(ready)) reason = "Email sender or abuse protection not ready";
+    } else if (key === "auth_guest_booking") {
+      // Guest enquiries rely on abuse protection instead of an account.
+      ready = readiness.turnstile;
+      if (!isReady(ready)) reason = "Abuse protection not ready";
     } else if (key === "auth_google") {
       ready = readiness.google;
       if (!isReady(ready)) reason = "Requires provider configuration";

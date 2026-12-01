@@ -255,11 +255,13 @@ export default function EnquiryForm({
         error_code: res.status === 429 ? "rate_limited" : "server_rejected",
       });
       setFormError(
-        res.status === 429
-          ? "Too many requests. Please wait a few minutes and try again."
-          : res.status === 503
-            ? "Requests are temporarily unavailable. Please try again later."
-            : "Some details need attention. Please review the form.",
+        res.status === 403 && data.error === "sign_in_required"
+          ? "Please sign in to send a request."
+          : res.status === 429
+            ? "Too many requests. Please wait a few minutes and try again."
+            : res.status === 503
+              ? "Requests are temporarily unavailable. Please try again later."
+              : "Some details need attention. Please review the form.",
       );
       if (data.fields)
         setErrors(

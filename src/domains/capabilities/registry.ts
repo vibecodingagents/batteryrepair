@@ -200,7 +200,7 @@ export const CAPABILITIES: CapabilityDef[] = [
     mapsTo: { authPolicy: "auth_guest_booking" },
     pauseBehavior: "Blocks new guest grants; existing grants expire normally.",
     evidence: ["tests/integration/guest-sessions.test.ts"],
-    nextAction: "Wire into repair intake (INQUIRY-CRM).",
+    nextAction: "Guest enquiries use scoped grants; guest checkout waits for STORE-CHECKOUT.",
     evaluate: fromAuthPolicy("auth_guest_booking"),
   },
   {
@@ -289,27 +289,37 @@ export const CAPABILITIES: CapabilityDef[] = [
     label: "Repair and quote enquiries",
     domain: "lead",
     ownerRole: "admin",
-    ...PLANNED,
     specRefs: ["08", "10", "33"],
     gate: "INQUIRY-CRM",
     releaseProfiles: ["PUBLIC-INQUIRY", "BANGALORE-REPAIR"],
     dependencies: ["public.catalogue"],
-    mapsTo: { flag: "booking" },
+    lifecycle: "in_development",
+    implementationVersion: "inquiry-crm-1",
     pauseBehavior: "Stop new enquiries; existing leads continue in the staff inbox.",
-    nextAction: "Phase 2.",
+    evidence: ["tests/integration/leads-intake.test.ts", "tests/e2e/enquiry.spec.ts"],
+    nextAction:
+      "Configure Turnstile keys and approve the service notice text before public launch (doc 60).",
+    evaluate: ({ config }) =>
+      config.providers.turnstile || config.appEnv === "local" || config.appEnv === "test"
+        ? { status: "enabled" }
+        : { status: "needs_configuration", reason: "Turnstile widget keys not configured" },
   },
   {
     key: "crm.inbox",
     label: "Staff enquiry inbox and follow-up",
     domain: "crm",
     ownerRole: "admin",
-    ...PLANNED,
-    specRefs: ["33", "34", "35"],
+    specRefs: ["09", "10", "17", "33", "34", "35"],
     gate: "INQUIRY-CRM",
     releaseProfiles: ["PUBLIC-INQUIRY", "BANGALORE-REPAIR"],
-    dependencies: ["repair.intake"],
+    dependencies: ["core.foundation"],
+    lifecycle: "in_development",
+    implementationVersion: "inquiry-crm-1",
     pauseBehavior: "Not pausable while leads are open.",
-    nextAction: "Phase 2.",
+    evidence: ["tests/integration/leads-crm.test.ts", "tests/e2e/enquiry.spec.ts"],
+    nextAction:
+      "Grant leads.intake to named intake staff; verify business hours for the SLA clock.",
+    evaluate: () => ({ status: "enabled" }),
   },
   {
     key: "repair.workshop",

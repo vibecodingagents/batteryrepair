@@ -66,8 +66,18 @@ describe("computed states reflect authoritative settings", () => {
     expect(v.get("auth.email_password")?.state).toBe("Enabled");
     expect(v.get("auth.google")?.state).toBe("Needs configuration");
     expect(v.get("auth.sms_otp")?.state).toBe("Planned");
-    // Guest sessions depend on repair intake, which is Planned.
-    expect(v.get("auth.guest_sessions")).toMatchObject({ state: "Blocked" });
+    // Guest enquiries are released with repair intake (INQUIRY-CRM).
+    expect(v.get("repair.intake")?.state).toBe("Enabled");
+    expect(v.get("auth.guest_sessions")?.state).toBe("Enabled");
+    // Outside local/test, intake needs real Turnstile keys and guests follow it.
+    const prod = config({
+      APP_ENV: "production",
+      APP_BASE_URL: "https://example.test",
+      BETTER_AUTH_URL: "https://example.test",
+    });
+    const pv = computeCapabilities({ config: prod, authPolicy: policy(prod) });
+    expect(pv.get("repair.intake")?.state).toBe("Needs configuration");
+    expect(pv.get("auth.guest_sessions")?.state).toBe("Blocked");
   });
 
   it("missing auth policy fails closed (needs configuration), never Enabled", () => {
@@ -104,7 +114,7 @@ describe("computed states reflect authoritative settings", () => {
     expect(() => assertCapability(ctx, "auth.privileged_invites")).toThrow(
       CapabilityUnavailableError,
     );
-    expect(() => assertCapability(ctx, "repair.intake")).toThrow(/Planned/);
+    expect(() => assertCapability(ctx, "repair.workshop")).toThrow(/Planned/);
     expect(() => assertCapability(ctx, "made.up")).toThrow(CapabilityUnavailableError);
     expect(() => assertCapability(ctx, "auth.owner_setup")).not.toThrow();
     expect(unknownPauseKeys(ctx)).toEqual(["not.a_capability"]);
