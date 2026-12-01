@@ -127,6 +127,20 @@
       "when": 1796092075330,
       "tag": "0017_workshop_quote_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796093495263,
+      "tag": "0018_workshop_handover",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1796093505393,
+      "tag": "0019_workshop_handover_triggers",
+      "breakpoints": true
     }
   ]
 }

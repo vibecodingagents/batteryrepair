@@ -1,8 +1,9 @@
 import { GuardedBatch, GuardFailedError } from "../../lib/db/guarded-batch";
 import type { Actor } from "../identity/actor";
 import {
-  assertBranch,
+  assertJob,
   audit,
+  authorizeJobWorker,
   authorizeWorkshop,
   has,
   outbox,
@@ -76,11 +77,11 @@ async function loadJob(
     .bind(reference)
     .first<JobRow>();
   if (!job) throw new WorkshopError("not_found");
-  if (scope) assertBranch(scope, job.branch_id);
+  if (scope) assertJob(scope, job);
   return job;
 }
 
-async function sha256Hex(text: string): Promise<string> {
+export async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -102,7 +103,7 @@ export async function saveDiagnosticReport(
   requestId: string,
   now = Date.now(),
 ): Promise<{ version: number }> {
-  const scope = await authorizeWorkshop(db, actor, ["repairs.diagnose"]);
+  const scope = await authorizeJobWorker(db, actor, ["repairs.diagnose"]);
   const job = await loadJob(db, scope, input.bookingReference);
   // A technician writes reports for jobs assigned to them; managers may write for any job in scope.
   if (job.assigned_technician_id !== scope.actor.userId && !has(scope, "repairs.manage"))

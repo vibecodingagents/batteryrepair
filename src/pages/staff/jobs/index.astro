@@ -1,0 +1,49 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import SignOutButton from "../../../components/react/SignOutButton";
+import { WorkshopError } from "../../../domains/workshop/access";
+import { listTechnicianJobs } from "../../../domains/workshop/work-queries";
+import { enforcePortal } from "../../../lib/http/portal";
+const denied = enforcePortal(Astro, "staff");
+if (denied) return denied;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+let rows;
+try {
+  rows = await listTechnicianJobs(env.DB, Astro.locals.actor);
+} catch (err) {
+  if (err instanceof WorkshopError) return new Response("Forbidden", { status: 403 });
+  throw err;
+}
+const label = (s: string | null) => (s ?? "—").replaceAll("_", " ");
+---
+
+<Private title="My jobs" portal="Technician">
+  <h1 class="text-2xl font-bold">My jobs</h1>
+  <p class="mt-1 text-sm">
+    Jobs assigned to you at your branch. Customer contact details are handled by the front desk.
+  </p>
+  {rows.length === 0 ? (
+    <p class="mt-4">No jobs assigned to you.</p>
+  ) : (
+    <ul class="mt-4 space-y-2">
+      {rows.map((r) => (
+        <li class="rounded bg-white p-3" data-testid="tech-job">
+          <a class="font-mono font-semibold underline" href={`/staff/jobs/${r.reference}`}>
+            {r.reference}
+          </a>
+          {r.isDemo && <span class="ml-1 rounded bg-black/10 px-1 text-xs">DEMO</span>}·{" "}
+          {r.status === "safety_hold" ? (
+            <strong class="text-danger">safety hold</strong>
+          ) : (
+            label(r.status)
+          )}{" "}
+          · {r.vehicle ?? "Vehicle not specified"} · {r.branch}
+        </li>
+      ))}
+    </ul>
+  )}
+  <div class="mt-6">
+    <SignOutButton client:load />
+  </div>
+</Private>

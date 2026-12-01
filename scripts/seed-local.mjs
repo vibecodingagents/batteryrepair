@@ -163,6 +163,19 @@ for (const holder of ["admin", "catalogueAdmin"]) {
     );
   }
 }
+// Independent reviewer (assisted confirmations, QA) and a branch technician.
+for (const [holder, perm] of [
+  ["workshopReviewer", "repairs.manage"],
+  ["workshopReviewer", "repairs.qa"],
+  ["workshopReviewer", "asset.read"],
+  ["admin", "repairs.qa"],
+  ["staffA", "repairs.diagnose"],
+  ["staffB", "repairs.diagnose"],
+]) {
+  sql.push(
+    `INSERT INTO user_permissions (id,user_id,permission,active,granted_by,created_at) VALUES (${q(id("perm", `${holder}:${perm}`))},${q(id("user", holder))},${q(perm)},1,'seed',${now}) ON CONFLICT DO NOTHING;`,
+  );
+}
 // Lead inbox and workshop access are separate, explicit grants (least privilege): demo admin only.
 for (const perm of [
   "leads.intake",

@@ -22,6 +22,17 @@ import {
 } from "../../../../../domains/workshop/rules";
 import { sameOrigin } from "../../../../../lib/http/guards";
 import {
+  cancelHandover,
+  executeAssistedHandover,
+  logWork,
+  prepareHandover,
+  QA_CHECKLIST,
+  recordAssistedHandover,
+  recordQa,
+  requestPart,
+  workTransition,
+} from "../../../../../domains/workshop/work";
+import {
   createQuoteDraft,
   DIAGNOSIS,
   executeAssistedDecision,
@@ -154,6 +165,57 @@ const schema = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("execute_assisted"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    authorizationId: z.uuid(),
+    authorizationVersion: version,
+  }),
+  z.object({
+    action: z.literal("work_status"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    to: z.enum(JOB_STATUSES),
+    version,
+  }),
+  z.object({
+    action: z.literal("log_work"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    summary: z.string().trim().min(1).max(1000),
+  }),
+  z.object({
+    action: z.literal("request_part"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    description: z.string().trim().min(1).max(200),
+    quantity: z.coerce.number().int().min(1).max(1000),
+  }),
+  z.object({
+    action: z.literal("qa"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    version,
+    result: z.enum(["pass", "fail"]),
+    notes: text(500),
+  }),
+  z.object({
+    action: z.literal("prepare_handover"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    version,
+    paymentPolicyConfirmed: z.literal("1").optional(),
+  }),
+  z.object({
+    action: z.literal("cancel_handover"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    handoverId: z.uuid(),
+    handoverVersion: version,
+    reason: z.string().trim().min(1).max(300),
+  }),
+  z.object({
+    action: z.literal("record_assisted_handover"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    handoverId: z.uuid(),
+    acknowledgementMethod: z.enum(["in_person_signature", "in_person_written_acknowledgment"]),
+    ownershipConfirmed: z.literal("1"),
+    evidenceRef: z.string().trim().min(1).max(120),
+  }),
+  z.object({
+    action: z.literal("execute_assisted_handover"),
     reference: z.string().regex(BOOKING_REF_RE),
     authorizationId: z.uuid(),
     authorizationVersion: version,
@@ -370,6 +432,102 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
         break;
       case "execute_assisted":
         await executeAssistedDecision(
+          env.DB,
+          actor,
+          {
+            bookingReference: i.reference,
+            authorizationId: i.authorizationId,
+            authorizationVersion: i.authorizationVersion,
+          },
+          requestId,
+        );
+        break;
+      case "work_status":
+        await workTransition(
+          env.DB,
+          actor,
+          { bookingReference: i.reference, to: i.to, version: i.version },
+          requestId,
+        );
+        break;
+      case "log_work":
+        await logWork(
+          env.DB,
+          actor,
+          { bookingReference: i.reference, summary: i.summary },
+          requestId,
+        );
+        break;
+      case "request_part":
+        await requestPart(
+          env.DB,
+          actor,
+          { bookingReference: i.reference, description: i.description, quantity: i.quantity },
+          requestId,
+        );
+        break;
+      case "qa": {
+        const checklist = z
+          .array(z.enum(QA_CHECKLIST))
+          .max(QA_CHECKLIST.length)
+          .safeParse(form.getAll("checklist").map(String));
+        if (!checklist.success) return go(target, { error: "invalid" });
+        await recordQa(
+          env.DB,
+          actor,
+          {
+            bookingReference: i.reference,
+            jobVersion: i.version,
+            result: i.result,
+            checklist: checklist.data,
+            ...(i.notes ? { notes: i.notes } : {}),
+          },
+          requestId,
+        );
+        break;
+      }
+      case "prepare_handover":
+        await prepareHandover(
+          env.DB,
+          actor,
+          {
+            bookingReference: i.reference,
+            jobVersion: i.version,
+            accessories: accessories.data,
+            paymentPolicyConfirmed: i.paymentPolicyConfirmed === "1",
+          },
+          requestId,
+        );
+        break;
+      case "cancel_handover":
+        await cancelHandover(
+          env.DB,
+          actor,
+          {
+            bookingReference: i.reference,
+            handoverId: i.handoverId,
+            handoverVersion: i.handoverVersion,
+            reason: i.reason,
+          },
+          requestId,
+        );
+        break;
+      case "record_assisted_handover":
+        await recordAssistedHandover(
+          env.DB,
+          actor,
+          {
+            bookingReference: i.reference,
+            handoverId: i.handoverId,
+            acknowledgementMethod: i.acknowledgementMethod,
+            ownershipConfirmed: true,
+            evidenceRef: i.evidenceRef,
+          },
+          requestId,
+        );
+        break;
+      case "execute_assisted_handover":
+        await executeAssistedHandover(
           env.DB,
           actor,
           {

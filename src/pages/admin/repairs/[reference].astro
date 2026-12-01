@@ -13,6 +13,9 @@ import {
 } from "../../../domains/workshop/rules";
 import { enforcePortal } from "../../../lib/http/portal";
 import { loadDiagnosisAndQuotes } from "../../../domains/workshop/quote-queries";
+import { loadWorkData } from "../../../domains/workshop/work-queries";
+import { QA_CHECKLIST } from "../../../domains/workshop/work";
+import { loadPermissions } from "../../../domains/catalogue/admin";
 import { DIAGNOSIS } from "../../../domains/workshop/quotes";
 import { formatPaise } from "../../../domains/workshop/rules";
 const denied = enforcePortal(Astro, "admin");
@@ -53,6 +56,18 @@ const quotable =
     "repair_in_progress",
   ].includes(job.status);
 const me = Astro.locals.actor!.userId;
+const work = d.jobId ? await loadWorkData(env.DB, d.jobId) : null;
+const canQa = (await loadPermissions(env.DB, me)).has("repairs.qa");
+const workNext: Record<string, string[]> = {
+  approved: ["repair_in_progress", "parts_pending"],
+  repair_in_progress: ["parts_pending", "quality_check"],
+  parts_pending: ["repair_in_progress"],
+};
+const workLabels: Record<string, string> = {
+  repair_in_progress: "Start / resume repair",
+  parts_pending: "Waiting for parts",
+  quality_check: "Send to quality check",
+};
 ---
 
 <Private title={`Repair ${d.reference}`} portal="Admin">
@@ -640,6 +655,284 @@ const me = Astro.locals.actor!.userId;
         )}
       </section>
     )}
+
+    {job &&
+      work &&
+      [
+        "approved",
+        "parts_pending",
+        "repair_in_progress",
+        "quality_check",
+        "ready",
+        "completed",
+      ].includes(job.status) && (
+        <section aria-labelledby="h-work" class="rounded bg-white p-4">
+          <h2 id="h-work" class="text-lg font-semibold">
+            Repair work
+          </h2>
+          <div class="mt-2 flex flex-wrap gap-2">
+            {(workNext[job.status] ?? []).map((to) => (
+              <form method="post" action={action}>
+                <input type="hidden" name="action" value="work_status" />
+                <input type="hidden" name="reference" value={d.reference} />
+                <input type="hidden" name="version" value={job.version} />
+                <input type="hidden" name="to" value={to} />
+                <button class="min-h-11 rounded border border-graphite px-3">
+                  {workLabels[to]}
+                </button>
+              </form>
+            ))}
+          </div>
+          {(job.status === "repair_in_progress" || job.status === "parts_pending") && (
+            <form method="post" action={action} class="mt-3 flex flex-wrap items-end gap-2">
+              <input type="hidden" name="action" value="log_work" />
+              <input type="hidden" name="reference" value={d.reference} />
+              <label class="flex flex-1 flex-col text-sm">
+                Work done
+                <input name="summary" required maxlength="1000" class={input} />
+              </label>
+              <button class="min-h-11 rounded border border-graphite px-3">Record work</button>
+            </form>
+          )}
+          {["approved", "repair_in_progress", "parts_pending"].includes(job.status) && (
+            <form method="post" action={action} class="mt-3 flex flex-wrap items-end gap-2">
+              <input type="hidden" name="action" value="request_part" />
+              <input type="hidden" name="reference" value={d.reference} />
+              <label class="flex flex-1 flex-col text-sm">
+                Part needed
+                <input name="description" required maxlength="200" class={input} />
+              </label>
+              <label class="flex flex-col text-sm">
+                Part quantity
+                <input name="quantity" value="1" inputmode="numeric" class={`${input} w-20`} />
+              </label>
+              <button class="min-h-11 rounded border border-graphite px-3">Request part</button>
+            </form>
+          )}
+          <h3 class="mt-3 font-semibold">Work log</h3>
+          <ul class="text-sm" data-testid="work-log">
+            {work.workLogs.length === 0 ? (
+              <li>Nothing recorded.</li>
+            ) : (
+              work.workLogs.map((w) => (
+                <li>
+                  {fmt(w.at)} — {w.summary} ({w.actor})
+                </li>
+              ))
+            )}
+          </ul>
+          <h3 class="mt-3 font-semibold">Parts requests</h3>
+          <p class="text-sm">
+            Parts can be requested now; issuing stock arrives with supplier receiving.
+          </p>
+          <ul class="text-sm">
+            {work.parts.length === 0 ? (
+              <li>None.</li>
+            ) : (
+              work.parts.map((p) => (
+                <li>
+                  {p.quantity} × {p.description} — {label(p.status)} ({p.requestedBy})
+                </li>
+              ))
+            )}
+          </ul>
+          <h3 class="mt-3 font-semibold">Quality checks</h3>
+          <ul class="text-sm" data-testid="qa-history">
+            {work.qa.length === 0 ? (
+              <li>None yet.</li>
+            ) : (
+              work.qa.map((q) => (
+                <li>
+                  Attempt {q.attempt}: <strong>{q.result}</strong> by {q.reviewer} {fmt(q.at)}
+                  {q.notes && ` — ${q.notes}`}
+                </li>
+              ))
+            )}
+          </ul>
+          {job.status === "quality_check" && canQa && (
+            <form method="post" action={action} class="mt-3 space-y-2" data-testid="qa-form">
+              <input type="hidden" name="action" value="qa" />
+              <input type="hidden" name="reference" value={d.reference} />
+              <input type="hidden" name="version" value={job.version} />
+              <fieldset class="text-sm">
+                <legend class="font-medium">Checklist (all required to pass)</legend>
+                {QA_CHECKLIST.map((c) => (
+                  <label class="flex items-center gap-2">
+                    <input type="checkbox" name="checklist" value={c} class="h-5 w-5" />
+                    {label(c)}
+                  </label>
+                ))}
+              </fieldset>
+              <label class="flex flex-col text-sm">
+                QA notes (required if failing)
+                <input name="notes" maxlength="500" class={input} />
+              </label>
+              <div class="flex gap-2">
+                <button
+                  name="result"
+                  value="pass"
+                  class="min-h-11 rounded bg-brand px-4 font-semibold text-white"
+                >
+                  Pass QA
+                </button>
+                <button
+                  name="result"
+                  value="fail"
+                  class="min-h-11 rounded border border-danger px-4 text-danger"
+                >
+                  Fail QA
+                </button>
+              </div>
+              <p class="text-sm">You cannot sign off a job you worked on or are assigned to.</p>
+            </form>
+          )}
+        </section>
+      )}
+
+    {job &&
+      work &&
+      (job.status === "ready" ||
+        ["rejected", "declined", "expired", "cancelled"].includes(job.status) ||
+        work.handover) && (
+        <section aria-labelledby="h-handover" class="rounded bg-white p-4">
+          <h2 id="h-handover" class="text-lg font-semibold">
+            Handover
+          </h2>
+          {work.handover?.status === "completed" ? (
+            <p class="mt-2" data-testid="handover-status">
+              Handed back {fmt(work.handover.completedAt!)} ({label(work.handover.recipientMode)}) ·{" "}
+              {label(work.handover.outcome)}
+            </p>
+          ) : work.handover?.status === "prepared" ? (
+            <div class="mt-2 space-y-3 text-sm">
+              <p data-testid="handover-status">
+                Prepared {fmt(work.handover.preparedAt)} · {label(work.handover.outcome)} ·
+                batteries {work.handover.assets.join(", ")} · accessories{" "}
+                {work.handover.accessories.length
+                  ? work.handover.accessories.map(label).join(", ")
+                  : "none"}
+              </p>
+              <p>
+                An account customer confirms collection in their account. Otherwise record the
+                in-person signed receipt; a different team member confirms it.
+              </p>
+              <form
+                method="post"
+                action={action}
+                class="flex flex-wrap items-end gap-2"
+                data-testid="assisted-handover-form"
+              >
+                <input type="hidden" name="action" value="record_assisted_handover" />
+                <input type="hidden" name="reference" value={d.reference} />
+                <input type="hidden" name="handoverId" value={work.handover.id} />
+                <label class="flex flex-col">
+                  Receipt method
+                  <select name="acknowledgementMethod" class={input}>
+                    <option value="in_person_signature">Signed in person</option>
+                    <option value="in_person_written_acknowledgment">
+                      Written acknowledgment in person
+                    </option>
+                  </select>
+                </label>
+                <label class="flex flex-col">
+                  Receipt evidence reference
+                  <input name="evidenceRef" required maxlength="120" class={input} />
+                </label>
+                <label class="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    name="ownershipConfirmed"
+                    value="1"
+                    required
+                    class="h-5 w-5"
+                  />
+                  Recipient matched to this booking and battery record
+                </label>
+                <button class="min-h-11 rounded border border-graphite px-3">Record receipt</button>
+              </form>
+              {work.pendingHandoverAuth.length > 0 && (
+                <ul class="space-y-2" data-testid="pending-handover">
+                  {work.pendingHandoverAuth.map((p) => (
+                    <li>
+                      Receipt {p.evidenceRef} recorded by {p.recordedBy} · expires{" "}
+                      {fmt(p.expiresAt)}
+                      {p.recordedById === me ? (
+                        <span class="block">Waiting for confirmation by another team member.</span>
+                      ) : (
+                        <form method="post" action={action} class="mt-1">
+                          <input type="hidden" name="action" value="execute_assisted_handover" />
+                          <input type="hidden" name="reference" value={d.reference} />
+                          <input type="hidden" name="authorizationId" value={p.id} />
+                          <input type="hidden" name="authorizationVersion" value={p.version} />
+                          <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+                            Confirm handover
+                          </button>
+                        </form>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <form method="post" action={action} class="flex flex-wrap items-end gap-2">
+                <input type="hidden" name="action" value="cancel_handover" />
+                <input type="hidden" name="reference" value={d.reference} />
+                <input type="hidden" name="handoverId" value={work.handover.id} />
+                <input type="hidden" name="handoverVersion" value={work.handover.version} />
+                <label class="flex flex-col">
+                  Reason to cancel
+                  <input name="reason" required maxlength="300" class={input} />
+                </label>
+                <button class="min-h-11 rounded border border-graphite px-3">
+                  Cancel prepared handover
+                </button>
+              </form>
+            </div>
+          ) : (
+            <form
+              method="post"
+              action={action}
+              class="mt-2 space-y-2"
+              data-testid="prepare-handover-form"
+            >
+              <input type="hidden" name="action" value="prepare_handover" />
+              <input type="hidden" name="reference" value={d.reference} />
+              <input type="hidden" name="version" value={job.version} />
+              <p class="text-sm">
+                {job.status === "ready"
+                  ? "Return the repaired battery."
+                  : "Return the battery without repair."}{" "}
+                Any active hold blocks the handover.
+              </p>
+              <fieldset class="text-sm">
+                <legend class="font-medium">Accessories being returned</legend>
+                <div class="mt-1 grid grid-cols-2 gap-1">
+                  {ACCESSORY_CODES.map((a) => (
+                    <label class="flex items-center gap-2">
+                      <input type="checkbox" name="accessories" value={a} class="h-5 w-5" />
+                      {label(a)}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {job.status === "ready" && (
+                <label class="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    name="paymentPolicyConfirmed"
+                    value="1"
+                    class="mt-1 h-5 w-5"
+                  />
+                  Payment has been handled under the approved payment policy (recorded outside this
+                  app until online payments are released)
+                </label>
+              )}
+              <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+                Prepare handover
+              </button>
+            </form>
+          )}
+        </section>
+      )}
 
     {d.assets.map((a) => (
       <section aria-label={`Battery ${a.tag}`} class="rounded bg-white p-4" data-testid="job-asset">

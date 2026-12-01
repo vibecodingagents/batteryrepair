@@ -2,6 +2,7 @@
 import { env } from "cloudflare:workers";
 import Private from "../../../layouts/Private.astro";
 import { getCustomerRepair } from "../../../domains/workshop/quote-queries";
+import { customerOpenHandover } from "../../../domains/workshop/work-queries";
 import { formatPaise } from "../../../domains/workshop/rules";
 import { enforcePortal } from "../../../lib/http/portal";
 const denied = enforcePortal(Astro, "customer");
@@ -10,6 +11,7 @@ Astro.response.headers.set("Cache-Control", "private, no-store");
 const r = await getCustomerRepair(env.DB, Astro.locals.actor, Astro.params.reference ?? "");
 if (!r) return new Response("Not found", { status: 404 });
 const actor = Astro.locals.actor!;
+const handover = await customerOpenHandover(env.DB, actor, r.reference);
 const fmt = (ms: number) =>
   new Date(ms).toLocaleString("en-IN", {
     timeZone: "Asia/Kolkata",
@@ -48,6 +50,7 @@ const ERR: Record<string, string> = {
   forbidden: "Please verify your email address before deciding on a quote.",
   invalid: "Please tick the confirmation box and try again.",
   not_found: "We could not find that repair.",
+  blocked_by_hold: "The handover is on hold. Please speak to our team at the counter.",
 };
 ---
 
@@ -179,6 +182,54 @@ const ERR: Record<string, string> = {
         <p class="mt-3 text-sm">
           Please verify your email address to decide online, or visit the workshop to decide in
           person.
+        </p>
+      )}
+    </section>
+  )}
+
+  {handover && (
+    <section
+      aria-labelledby="h-collect"
+      class="mt-6 rounded bg-white p-4"
+      data-testid="customer-handover"
+    >
+      <h2 id="h-collect" class="text-lg font-semibold">
+        Collect your battery
+      </h2>
+      <p class="mt-1 text-sm">
+        {handover.outcome === "repaired"
+          ? "Your repaired battery is ready."
+          : "Your battery is ready to be returned without repair."}{" "}
+        Confirm only when you are at the workshop and have received:
+      </p>
+      <ul class="mt-1 list-disc pl-6 text-sm">
+        {handover.assets.map((t) => (
+          <li>Battery (our reference {t})</li>
+        ))}
+        {handover.accessories.map((a) => (
+          <li>{a.replaceAll("_", " ")}</li>
+        ))}
+      </ul>
+      {actor.emailVerified ? (
+        <form
+          method="post"
+          action="/api/v1/account/repairs/handover"
+          class="mt-3 flex flex-col gap-2"
+        >
+          <input type="hidden" name="reference" value={r.reference} />
+          <input type="hidden" name="handoverId" value={handover.id} />
+          <input type="hidden" name="snapshotHash" value={handover.snapshotHash} />
+          <label class="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="confirm" value="1" required class="mt-1 h-5 w-5" />I have
+            received the items listed above.
+          </label>
+          <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+            Confirm collection
+          </button>
+        </form>
+      ) : (
+        <p class="mt-3 text-sm">
+          Please verify your email address to confirm online, or confirm in person at the workshop.
         </p>
       )}
     </section>

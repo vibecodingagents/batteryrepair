@@ -23,9 +23,29 @@ function totp(secretB32: string) {
   return String((mac.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 
-test("workshop: lead → booking → schedule → check-in with safety hold → reviewed release → diagnosis", async ({
+async function signInWithNewTotp(
+  page: import("@playwright/test").Page,
+  email: string,
+  returnTo: string,
+) {
+  await page.goto(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(DEMO_PASSWORD);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/mfa\?returnTo=/);
+  await page.getByLabel("Password").fill(DEMO_PASSWORD);
+  await page.getByRole("button", { name: "Continue" }).click();
+  const secret = (await page.getByLabel("Authenticator setup key").textContent())!.trim();
+  await page.getByLabel("6-digit code").fill(totp(secret));
+  await page.getByRole("button", { name: "Verify" }).click();
+  await expect(page).toHaveURL(new RegExp(`${returnTo.replace(/[/]/g, "\\/")}$`));
+}
+
+test("workshop: lead → booking → intake → diagnosis → quote → approval → work → QA → handover", async ({
   page,
+  browser,
 }, testInfo) => {
+  test.setTimeout(120_000);
   test.skip(testInfo.project.name !== "desktop", "stateful workshop flow runs once");
   const origin = `http://localhost:${process.env.E2E_PORT ?? 4322}`;
   const created = await page.request.post("/api/v1/leads", {
@@ -106,6 +126,7 @@ test("workshop: lead → booking → schedule → check-in with safety hold → 
   // Back on the job: assign technician and start diagnosis.
   await page.getByRole("link", { name: /^RB-/ }).click();
   await expect(page.getByTestId("job-status")).toHaveText("checked in");
+  await page.locator('select[name="technicianId"]').selectOption({ label: "Demo Staff A" });
   await page.getByRole("button", { name: "Assign" }).click();
   await expect(page.getByTestId("job-technician")).not.toHaveText("Unassigned");
   await page.getByRole("button", { name: "Start diagnosis" }).click();
@@ -148,4 +169,55 @@ test("workshop: lead → booking → schedule → check-in with safety hold → 
     page.getByRole("button", { name: "Review and confirm customer decision" }),
   ).toHaveCount(0);
   await expect(page.getByTestId("job-status")).toHaveText("awaiting approval");
+  const repairUrl = new URL(page.url()).pathname;
+  const bookingRef = repairUrl.split("/").pop()!;
+
+  // A second team member reviews and confirms the customer's in-person decision.
+  const revCtx = await browser.newContext({ storageState: "tests/e2e/consent-declined.json" });
+  const rev = await revCtx.newPage();
+  await signInWithNewTotp(rev, "reviewer@demo.batteryrepair.test", repairUrl);
+  await rev.getByRole("button", { name: "Review and confirm customer decision" }).click();
+  await expect(rev.getByTestId("job-status")).toHaveText("approved");
+
+  // Branch technician works the job in the technician portal (no customer contact shown).
+  const techCtx = await browser.newContext({ storageState: "tests/e2e/consent-declined.json" });
+  const tech = await techCtx.newPage();
+  await signInWithNewTotp(tech, "staff.a@demo.batteryrepair.test", `/staff/jobs/${bookingRef}`);
+  await expect(tech.getByTestId("approved-scope")).toContainText("Battery section repair (demo)");
+  await expect(tech.locator("body")).not.toContainText("9000000301");
+  await tech.getByRole("button", { name: "Start repair" }).click();
+  await expect(tech.getByTestId("tech-job-status")).toHaveText("repair in progress");
+  await tech.getByLabel("Work done").fill("Replaced weak section as approved (demo)");
+  await tech.getByRole("button", { name: "Record work" }).click();
+  await expect(tech.getByTestId("tech-work-log")).toContainText("Replaced weak section");
+  await tech.getByRole("button", { name: "Send to quality check" }).click();
+  await expect(tech.getByTestId("tech-job-status")).toHaveText("quality check");
+  await techCtx.close();
+
+  // Independent QA sign-off.
+  await rev.reload();
+  const qaForm = rev.getByTestId("qa-form");
+  for (const box of await qaForm.getByRole("checkbox").all()) await box.check();
+  await qaForm.getByRole("button", { name: "Pass QA" }).click();
+  await expect(rev.getByTestId("job-status")).toHaveText("ready");
+
+  // Handover: prepared and receipt recorded by one person, confirmed by another.
+  await page.reload();
+  const prep = page.getByTestId("prepare-handover-form");
+  await prep.getByLabel("charger", { exact: true }).check();
+  await prep.getByLabel(/Payment has been handled/).check();
+  await prep.getByRole("button", { name: "Prepare handover" }).click();
+  await expect(page.getByTestId("handover-status")).toContainText("Prepared");
+  const ah = page.getByTestId("assisted-handover-form");
+  await ah.getByLabel("Receipt evidence reference").fill("DEMO-RECEIPT-1");
+  await ah.getByLabel(/Recipient matched/).check();
+  await ah.getByRole("button", { name: "Record receipt" }).click();
+  await expect(page.getByTestId("pending-handover")).toContainText(
+    "Waiting for confirmation by another team member.",
+  );
+  await rev.reload();
+  await rev.getByRole("button", { name: "Confirm handover" }).click();
+  await expect(rev.getByTestId("job-status")).toHaveText("completed");
+  await expect(rev.getByTestId("handover-status")).toContainText("Handed back");
+  await revCtx.close();
 });

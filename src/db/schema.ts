@@ -2128,9 +2128,9 @@ export const assistedCustomerAuthorizations = sqliteTable(
   "assisted_customer_authorizations",
   {
     id: text("id").primaryKey(),
-    resourceType: text("resource_type", { enum: ["repair_quote"] }).notNull(),
+    resourceType: text("resource_type", { enum: ["repair_quote", "asset_handover"] }).notNull(),
     resourceId: text("resource_id").notNull(),
-    action: text("action", { enum: ["quote_approve", "quote_reject"] }).notNull(),
+    action: text("action", { enum: ["quote_approve", "quote_reject", "asset_handover"] }).notNull(),
     ownerUserId: text("owner_user_id").references(() => user.id),
     ownerLeadId: text("owner_lead_id").references(() => leads.id),
     expectedResourceVersion: integer("expected_resource_version").notNull(),
@@ -2155,8 +2155,11 @@ export const assistedCustomerAuthorizations = sqliteTable(
   },
   (t) => [
     index("assisted_auth_resource_idx").on(t.resourceType, t.resourceId, t.status),
-    check("assisted_auth_resource_ck", sql`${t.resourceType} in ('repair_quote')`),
-    check("assisted_auth_action_ck", sql`${t.action} in ('quote_approve','quote_reject')`),
+    check("assisted_auth_resource_ck", sql`${t.resourceType} in ('repair_quote','asset_handover')`),
+    check(
+      "assisted_auth_action_ck",
+      sql`${t.action} in ('quote_approve','quote_reject','asset_handover')`,
+    ),
     check("assisted_auth_owner_ck", sql`(${t.ownerUserId} is null) <> (${t.ownerLeadId} is null)`),
     check(
       "assisted_auth_status_ck",
@@ -2205,6 +2208,132 @@ export const quoteDecisions = sqliteTable(
     check(
       "quote_decisions_owner_ck",
       sql`${t.customerUserId} is not null or ${t.ownerLeadId} is not null`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// WORKSHOP slice 3 (docs 05, 08, 57 §3): work, parts requests, QA and handover.
+// Parts are requests only until PARTS-RECEIVING provides stock movements.
+// ---------------------------------------------------------------------------
+export const jobWorkLogs = sqliteTable(
+  "job_work_logs",
+  {
+    id: text("id").primaryKey(),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => repairJobs.id),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => user.id),
+    summary: text("summary").notNull(),
+    occurredAt: integer("occurred_at").notNull(),
+  },
+  (t) => [index("job_work_logs_job_idx").on(t.jobId, t.occurredAt)],
+);
+
+export const jobParts = sqliteTable(
+  "job_parts",
+  {
+    id: text("id").primaryKey(),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => repairJobs.id),
+    productId: text("product_id").references(() => products.id),
+    description: text("description").notNull(),
+    quantity: integer("quantity").notNull(),
+    status: text("status", { enum: ["requested", "issued", "returned", "cancelled"] })
+      .notNull()
+      .default("requested"),
+    /** Required for issued/returned; stock movements arrive with PARTS-RECEIVING (doc 59). */
+    stockMovementId: text("stock_movement_id"),
+    requestedBy: text("requested_by")
+      .notNull()
+      .references(() => user.id),
+    requestedAt: integer("requested_at").notNull(),
+    version: integer("version").notNull().default(1),
+  },
+  (t) => [
+    index("job_parts_job_idx").on(t.jobId, t.status),
+    check("job_parts_status_ck", sql`${t.status} in ('requested','issued','returned','cancelled')`),
+    check("job_parts_qty_ck", sql`${t.quantity} between 1 and 1000`),
+    check(
+      "job_parts_movement_ck",
+      sql`${t.status} not in ('issued','returned') or ${t.stockMovementId} is not null`,
+    ),
+  ],
+);
+
+export const qaChecks = sqliteTable(
+  "qa_checks",
+  {
+    id: text("id").primaryKey(),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => repairJobs.id),
+    attempt: integer("attempt").notNull(),
+    result: text("result", { enum: ["pass", "fail"] }).notNull(),
+    /** JSON array of allowlisted checklist codes confirmed by the reviewer. */
+    checklist: text("checklist").notNull(),
+    notes: text("notes"),
+    reviewerId: text("reviewer_id")
+      .notNull()
+      .references(() => user.id),
+    occurredAt: integer("occurred_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("qa_checks_job_attempt_uq").on(t.jobId, t.attempt),
+    check("qa_checks_result_ck", sql`${t.result} in ('pass','fail')`),
+    check("qa_checks_fail_notes_ck", sql`${t.result} = 'pass' or ${t.notes} is not null`),
+  ],
+);
+
+export const assetHandovers = sqliteTable(
+  "asset_handovers",
+  {
+    id: text("id").primaryKey(),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => repairJobs.id),
+    outcome: text("outcome", { enum: ["repaired", "returned_unrepaired"] }).notNull(),
+    status: text("status", { enum: ["prepared", "completed", "cancelled"] })
+      .notNull()
+      .default("prepared"),
+    /** JSON snapshot: asset tags and accessories being returned. */
+    itemsSnapshot: text("items_snapshot").notNull(),
+    snapshotHash: text("snapshot_hash").notNull(),
+    paymentPolicyConfirmed: integer("payment_policy_confirmed").notNull(),
+    preparedBy: text("prepared_by")
+      .notNull()
+      .references(() => user.id),
+    preparedAt: integer("prepared_at").notNull(),
+    recipientMode: text("recipient_mode", { enum: ["account_customer", "assisted"] }),
+    customerUserId: text("customer_user_id").references(() => user.id),
+    assistedAuthorizationId: text("assisted_authorization_id")
+      .unique()
+      .references(() => assistedCustomerAuthorizations.id),
+    completedBy: text("completed_by").references(() => user.id),
+    completedAt: integer("completed_at"),
+    version: integer("version").notNull().default(1),
+  },
+  (t) => [
+    index("asset_handovers_job_idx").on(t.jobId, t.status),
+    // At most one open (prepared) and one completed handover per job.
+    uniqueIndex("asset_handovers_open_uq")
+      .on(t.jobId)
+      .where(sql`status = 'prepared'`),
+    uniqueIndex("asset_handovers_completed_uq")
+      .on(t.jobId)
+      .where(sql`status = 'completed'`),
+    check("asset_handovers_outcome_ck", sql`${t.outcome} in ('repaired','returned_unrepaired')`),
+    check("asset_handovers_status_ck", sql`${t.status} in ('prepared','completed','cancelled')`),
+    check(
+      "asset_handovers_completed_ck",
+      sql`${t.status} <> 'completed' or (${t.completedAt} is not null and ${t.recipientMode} is not null and ((${t.recipientMode} = 'account_customer' and ${t.customerUserId} is not null) or (${t.recipientMode} = 'assisted' and ${t.assistedAuthorizationId} is not null and ${t.completedBy} is not null)))`,
+    ),
+    check(
+      "asset_handovers_payment_ck",
+      sql`${t.paymentPolicyConfirmed} in (0,1) and (${t.outcome} <> 'repaired' or ${t.paymentPolicyConfirmed} = 1)`,
     ),
   ],
 );

@@ -1,0 +1,6 @@
+---
+import { enforcePortal } from "../../lib/http/portal";
+const denied = enforcePortal(Astro, "staff");
+if (denied) return denied;
+return Astro.redirect("/staff/jobs", 303);
+---

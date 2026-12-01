@@ -25,6 +25,8 @@ export interface WorkshopScope {
   /** null = every branch (unscoped admin membership); otherwise the allowed branch IDs. */
   branches: ReadonlySet<string> | null;
   permissions: ReadonlySet<Permission>;
+  /** Technician portal: only jobs assigned to this user. */
+  assignedOnly: boolean;
 }
 
 /**
@@ -47,7 +49,41 @@ export async function authorizeWorkshop(
   const branches = unscoped
     ? null
     : new Set(adminMemberships.map((m) => m.branchId).filter((b): b is string => b !== null));
-  return { actor: a, branches, permissions };
+  return { actor: a, branches, permissions, assignedOnly: false };
+}
+
+/**
+ * Admin portal (as above) or the branch-scoped technician portal: an
+ * MFA-assured staff/technician membership plus the explicit grant. Technician
+ * scope is limited to their membership branches and to jobs assigned to them.
+ */
+export async function authorizeJobWorker(
+  db: D1Database,
+  actor: Actor | null,
+  anyOf: Permission[],
+): Promise<WorkshopScope> {
+  if (decidePortalAccess(actor, "admin").allow) return authorizeWorkshop(db, actor, anyOf);
+  if (!decidePortalAccess(actor, "staff").allow) throw new WorkshopError("forbidden");
+  const a = actor!;
+  const permissions = await loadPermissions(db, a.userId);
+  if (!anyOf.some((p) => permissions.has(p))) throw new WorkshopError("forbidden");
+  const branches = new Set(
+    a.memberships
+      .filter((m) => (m.role === "technician" || m.role === "staff") && m.branchId)
+      .map((m) => m.branchId!),
+  );
+  if (branches.size === 0) throw new WorkshopError("forbidden");
+  return { actor: a, branches, permissions, assignedOnly: true };
+}
+
+/** Branch scope plus, for technicians, assignment to this job. */
+export function assertJob(
+  scope: WorkshopScope,
+  job: { branch_id: string; assigned_technician_id: string | null },
+): void {
+  assertBranch(scope, job.branch_id);
+  if (scope.assignedOnly && job.assigned_technician_id !== scope.actor.userId)
+    throw new WorkshopError("not_found");
 }
 
 export function assertBranch(scope: WorkshopScope, branchId: string | null): void {

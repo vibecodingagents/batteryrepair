@@ -136,3 +136,12 @@ Doc 61 registry lives in code (`src/domains/capabilities/registry.ts`), not in D
 - **Rejection closes the job** (doc 08: rejected is terminal); returning the battery happens through the handover slice. Expiry is a staff action allowed only after the expiry time; an automatic expiry sweep can be added to the jobs worker later.
 - **Guests cannot self-approve.** Their scoped guest session proves only that they submitted the enquiry, not identity, so phone-only/guest customers decide through the assisted in-person process.
 
+## D-028 — WORKSHOP slice 3: work, QA and handover (2026-12-01)
+- **Completion only through handover.** A job reaches `completed` solely when a prepared handover is confirmed, which releases each battery to its owner in the same guarded batch. There is no status button for completion.
+- **Any active hold blocks handover** (safety, identity, ownership, quality). Doc 57 allows only specifically reviewed restricted movements under a hazard hold; none are implemented, so an unsafe battery stays in custody until a reviewed release.
+- **QA independence:** the QA reviewer must hold `repairs.qa` and cannot be the assigned technician or anyone who logged work on the job. The checklist codes are placeholders until qualified staff approve the real checklist.
+- **Payments:** online payment is not implemented; preparing a repaired handover requires staff to confirm the payment was handled under the approved policy outside the app. This is recorded on the handover.
+- **Assisted handover permissions:** counter staff with `asset.intake` record the signed receipt; a different user with `repairs.manage` confirms. Assisted authorizations were extended (migration 0018 table rebuild) with resource `asset_handover`.
+- **Technician portal:** `/staff` requires an MFA-assured technician/staff membership plus `repairs.diagnose`; services enforce branch and assignment (`assignedOnly`) on every read and write. Customer contact data is not projected to technicians.
+- **Parts** are requests only. `job_parts` can't be issued without a stock movement reference, which arrives with PARTS-RECEIVING (doc 59).
+

@@ -2,9 +2,9 @@
 
 - **Kit version:** 4.3 (merged from `main` on 2026-11-30; Phase 0 below was built against v4.0 and remains valid — only docs changed).
 - **Selected release profile (planning target):** BANGALORE-REPAIR (doc 13 default). VENDOR-REFERRALS and STORE-CHECKOUT stay Planned behind their own gates.
-- **Current gate:** WORKSHOP — slices 1–2 of 4 complete locally (booking, intake, custody, holds; diagnosis, versioned quotes, customer and assisted approval; see "WORKSHOP evidence"). CORE-FOUNDATION, AUTH-FOUNDATION, MONETIZATION-BASELINE, PUBLIC-CATALOGUE and INQUIRY-CRM are complete locally; staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
+- **Current gate:** WORKSHOP — slices 1–3 of 4 complete locally (booking, intake, custody, holds; diagnosis, quotes, approvals; work, parts requests, QA, handover, technician portal; see "WORKSHOP evidence"). CORE-FOUNDATION, AUTH-FOUNDATION, MONETIZATION-BASELINE, PUBLIC-CATALOGUE and INQUIRY-CRM are complete locally; staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
 - **Last updated:** 2026-12-01
-- **Next step:** WORKSHOP slice 3: repair work and parts (non-stock until PARTS-RECEIVING), QA signoff, handover with recipient verification (self-service and assisted), branch-scoped technician portal.
+- **Next step:** WORKSHOP slice 4: after-sales support cases (doc 58: warranty, returns, complaints, rework with linked booking/job), invoice and warranty policy snapshots, old-pack ownership/disposition records.
 
 ## v4.3 gate mapping
 | v4.3 gate | Status | Notes |
@@ -13,9 +13,22 @@
 | AUTH-FOUNDATION | ✅ local · ⏳ staging | See "AUTH-FOUNDATION evidence" below. Not yet: live Resend adapter, real Turnstile widget, readiness-approval operator command, remote owner-grant procedure, real Google test (no credentials), reviewed privileged recovery rehearsal (D-020). |
 | PUBLIC-CATALOGUE | ✅ local · ⏳ owner input/staging | See "PUBLIC-CATALOGUE evidence". Waiting on: real business details and coverage, policies (owner chose to add privacy policy later), GTM container for a staging test, staging run. |
 | INQUIRY-CRM | ✅ local · ⏳ owner input/staging | See "INQUIRY-CRM evidence". Waiting on: approved service-notice text, verified business hours for the SLA clock, Turnstile widget keys, named intake staff. Guest-enquiry claim into an account and external notification channels stay Planned. |
-| WORKSHOP | 🔨 slices 1–2/4 local | Done: booking from lead, scheduling, physical check-in, battery identity, custody, holds, technician assignment; versioned diagnosis, versioned frozen quotes, verified self-service and reviewed assisted approval, scope-change re-approval, expiry. Next: work/QA/handover; then after-sales cases, invoices/warranty snapshots, old-pack disposition. |
+| WORKSHOP | 🔨 slices 1–3/4 local | Done: booking from lead, scheduling, physical check-in, battery identity, custody, holds, technician assignment; versioned diagnosis, versioned frozen quotes, verified self-service and reviewed assisted approval, scope-change re-approval, expiry. work, parts requests, independent QA, verified handover, technician portal. Next: after-sales cases, invoices/warranty snapshots, old-pack disposition. |
 | MONETIZATION-BASELINE | ✅ local | See "MONETIZATION-BASELINE evidence". Sponsor/affiliate/reporting tables and adapters stay Planned under their own gates. |
 | Gate 0A (OTP) | **Retired** | Doc 50 supersedes it. Email/SMS/WhatsApp OTP are now AUTH-EMAIL-OTP / AUTH-SMS-OTP / AUTH-WHATSAPP-OTP expansion gates; no MSG91/WhatsApp account is needed for launch. |
+
+## WORKSHOP evidence — slice 3 (2026-12-01)
+| Requirement (docs 08, 09, 57 §3, 50 §6.1) | Implementation | Test evidence |
+|---|---|---|
+| Work on approved scope | approved → repair_in_progress ⇄ parts_pending → quality_check; QA entry needs work recorded since the last QA attempt; append-only `job_work_logs` | `tests/integration/workshop-work.test.ts` |
+| Parts | `job_parts` requests only; `issued`/`returned` require a stock movement (CHECK), so nothing can be issued before PARTS-RECEIVING | work tests |
+| Independent QA | `qa_checks` append-only; reviewer needs `repairs.qa`, must not be the assigned technician or anyone who logged work; pass needs the full 6-item checklist and no active hold (re-checked in the guarded update); fail needs notes and returns to repair | work tests + E2E |
+| Handover | `asset_handovers`: exact batteries + accessories snapshot and hash; any active hold blocks preparing and completing; repaired outcome needs QA pass + payment-policy confirmation; completion in one guarded batch releases each battery (`released_to_owner` custody event, `returned` link) and completes the job; unrepaired returns keep the job's terminal state; at most one open and one completed handover per job (partial unique indexes); completed handovers frozen | work tests (concurrent confirms → one; hold after preparation blocks) |
+| Recipient verification | Account customer confirms collection in their account (verified email, owner only); otherwise counter staff record the signed in-person receipt and a different manager confirms (assisted authorization, consumed once) | work tests + E2E |
+| Technician portal | `/staff/jobs`: MFA-assured technician/staff membership + `repairs.diagnose`; only jobs assigned to them in their branch; no customer name/phone; approved quote scope, holds, reports, work log, parts | work tests + E2E (technician page does not show the customer phone) |
+| Customer | `/my-account/repairs/[RB-…]` shows the items to collect and the collection confirmation | work tests |
+
+Full E2E (`tests/e2e/z-workshop.spec.ts`): lead → booking → schedule → check-in with safety hold → reviewed release → diagnosis → quote → in-person approval recorded by one person and confirmed by another → technician work in the technician portal → independent QA → handover prepared, receipt recorded, confirmed by a second person → job completed.
 
 ## WORKSHOP evidence — slice 2 (2026-12-01)
 | Requirement (docs 05, 08, 50 §6.1) | Implementation | Test evidence |
@@ -203,7 +216,7 @@ Not built (Planned, with dependency): verified claim of guest enquiries into an 
 All 19 environment flags are **off** (`FEATURE_FLAGS=""`); external-effect flags cannot be enabled in local/test. Customer auth methods moved to the doc 50 policy: desired defaults seeded per doc 50; effective locally = email/password, verification, reset; Google off (not configured); guest booking effective locally (abuse protection synthetic), outside local/test it needs Turnstile keys; guest checkout blocked (STORE-CHECKOUT); all OTP Planned/off. No staging/production environments are configured.
 
 ## Next step
-WORKSHOP slice 3: work/parts, QA signoff, handover, technician portal.
+WORKSHOP slice 4: support cases, invoices/warranty snapshots, old-pack disposition.
 
 ## Owner inputs and when they are needed
 | Input | Needed for | When |
@@ -219,6 +232,8 @@ WORKSHOP slice 3: work/parts, QA signoff, handover, technician portal.
 | Named intake staff to receive the `leads.intake` grant | Staff inbox access | Before PUBLIC-INQUIRY launch |
 | Verified branch details (address, hours, readiness) and which battery services it is approved and qualified for | Accepting physical batteries | Before BANGALORE-REPAIR launch |
 | Quote terms wording, tax treatment (GST registration/rates) for quotes and invoices | Sending real quotes | Before BANGALORE-REPAIR launch |
+| Payment policy for repairs (when payment is due, accepted methods) until online payments are released | Handing back repaired batteries | Before BANGALORE-REPAIR launch |
+| QA checklist wording reviewed by qualified people (current 6 items are placeholders for the approved checklist) | Quality sign-off | Before BANGALORE-REPAIR launch |
 | Acceptable in-person ownership evidence for assisted decisions, and which staff are trained to record/review them (doc 50 §6.1) | Phone-only customers approving quotes | Before BANGALORE-REPAIR launch |
 | Workshop intake acknowledgment form wording and the operating/safety requirements for battery handling (reviewed by qualified people) | Physical intake | Before BANGALORE-REPAIR launch |
 | Resend domain, Turnstile keys, Google OAuth credentials | Customer auth on staging/production | Before staging UAT | Before staging UAT: Resend adapter, Turnstile widget, readiness-approval operator command (D-020).
