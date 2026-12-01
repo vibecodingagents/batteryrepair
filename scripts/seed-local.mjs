@@ -168,6 +168,7 @@ for (const perm of [
   "leads.intake",
   "repairs.manage",
   "repairs.diagnose",
+  "quotes.manage",
   "asset.read",
   "asset.intake",
   "asset.hold.place",

@@ -90,6 +90,8 @@ export interface HoldView {
 
 export interface RepairDetail {
   reference: string;
+  bookingId: string;
+  jobId: string | null;
   booking: {
     status: BookingStatus;
     version: number;
@@ -214,6 +216,8 @@ export async function getRepairDetail(
   const holdRows = holds!.results as (HoldView & { asset_id: string })[];
   return {
     reference: String(r.reference),
+    bookingId,
+    jobId,
     booking: {
       status: r.status as BookingStatus,
       version: Number(r.version),

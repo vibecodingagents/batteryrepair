@@ -12,6 +12,9 @@ import {
   HOLD_TYPES,
 } from "../../../domains/workshop/rules";
 import { enforcePortal } from "../../../lib/http/portal";
+import { loadDiagnosisAndQuotes } from "../../../domains/workshop/quote-queries";
+import { DIAGNOSIS } from "../../../domains/workshop/quotes";
+import { formatPaise } from "../../../domains/workshop/rules";
 const denied = enforcePortal(Astro, "admin");
 if (denied) return denied;
 Astro.response.headers.set("Cache-Control", "private, no-store");
@@ -35,6 +38,21 @@ const action = "/api/v1/admin/repairs/actions";
 const nextBooking = BOOKING_TRANSITIONS[d.booking.status].filter((s) => s !== "scheduled");
 const canSchedule = BOOKING_TRANSITIONS[d.booking.status].includes("scheduled");
 const job = d.job;
+const dq = d.jobId
+  ? await loadDiagnosisAndQuotes(env.DB, { jobId: d.jobId, bookingId: d.bookingId }, "staff")
+  : { reports: [], quotes: [], pending: [] };
+const hasDraft = dq.quotes.some((q) => q.status === "draft");
+const sentQuote = dq.quotes.find((q) => q.status === "sent");
+const quotable =
+  !!job &&
+  [
+    "quote_pending",
+    "awaiting_approval",
+    "approved",
+    "parts_pending",
+    "repair_in_progress",
+  ].includes(job.status);
+const me = Astro.locals.actor!.userId;
 ---
 
 <Private title={`Repair ${d.reference}`} portal="Admin">
@@ -317,9 +335,309 @@ const job = d.job;
             </button>
           </form>
         )}
-        <p class="mt-3 text-sm">
-          Diagnosis reports, quotes and customer approval arrive in the next WORKSHOP slice.
+      </section>
+    )}
+
+    {job &&
+      (job.status === "diagnosing" || job.status === "quote_pending" || dq.reports.length > 0) && (
+        <section aria-labelledby="h-diagnosis" class="rounded bg-white p-4">
+          <h2 id="h-diagnosis" class="text-lg font-semibold">
+            Diagnosis
+          </h2>
+          <ul class="mt-2 space-y-3 text-sm" data-testid="reports">
+            {dq.reports.map((r) => (
+              <li class="rounded border border-black/10 p-2">
+                <strong>Version {r.version}</strong> · {label(r.recommendation)} · safety:{" "}
+                {label(r.safetyDecision)} ·{" "}
+                {r.publishedAt ? `published ${fmt(r.publishedAt)}` : "draft (internal)"}
+                <span class="block">Customer summary: {r.customerSummary}</span>
+                <span class="block text-black/70">
+                  Internal findings: {r.findings}
+                  {r.measurements && ` · measurements: ${r.measurements}`}
+                  {r.suspectedCause && ` · suspected cause: ${r.suspectedCause}`}
+                </span>
+                {!r.publishedAt &&
+                  (job.status === "diagnosing" || job.status === "quote_pending") && (
+                    <form method="post" action={action} class="mt-1">
+                      <input type="hidden" name="action" value="publish_report" />
+                      <input type="hidden" name="reference" value={d.reference} />
+                      <input type="hidden" name="version" value={job.version} />
+                      <input type="hidden" name="reportVersion" value={r.version} />
+                      <button class="min-h-11 rounded border border-graphite px-3">
+                        Publish customer summary
+                      </button>
+                    </form>
+                  )}
+              </li>
+            ))}
+          </ul>
+          {(job.status === "diagnosing" || job.status === "quote_pending") && (
+            <form method="post" action={action} class="mt-3 space-y-2" data-testid="report-form">
+              <input type="hidden" name="action" value="save_report" />
+              <input type="hidden" name="reference" value={d.reference} />
+              <label class="flex flex-col text-sm">
+                Findings (internal)
+                <textarea
+                  name="findings"
+                  required
+                  maxlength="4000"
+                  rows="3"
+                  class="rounded border border-black/30 p-2"
+                ></textarea>
+              </label>
+              <label class="flex flex-col text-sm">
+                Measurements with units (internal, optional)
+                <input name="measurements" maxlength="2000" class={input} />
+              </label>
+              <label class="flex flex-col text-sm">
+                Suspected cause (internal, optional)
+                <input name="suspectedCause" maxlength="500" class={input} />
+              </label>
+              <label class="flex flex-col text-sm">
+                Recommendation
+                <select name="recommendation" class={input}>
+                  {DIAGNOSIS.RECOMMENDATIONS.map((r) => (
+                    <option value={r}>{label(r)}</option>
+                  ))}
+                </select>
+              </label>
+              <label class="flex flex-col text-sm">
+                Safety decision
+                <select name="safetyDecision" class={input}>
+                  {DIAGNOSIS.SAFETY_DECISIONS.map((r) => (
+                    <option value={r}>{label(r)}</option>
+                  ))}
+                </select>
+              </label>
+              <label class="flex flex-col text-sm">
+                Customer summary (shown to the customer once published)
+                <textarea
+                  name="customerSummary"
+                  required
+                  maxlength="1000"
+                  rows="2"
+                  class="rounded border border-black/30 p-2"
+                ></textarea>
+              </label>
+              <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+                Save report version
+              </button>
+            </form>
+          )}
+        </section>
+      )}
+
+    {job && (quotable || dq.quotes.length > 0) && (
+      <section aria-labelledby="h-quotes" class="rounded bg-white p-4 lg:col-span-2">
+        <h2 id="h-quotes" class="text-lg font-semibold">
+          Quotes
+        </h2>
+        <p class="text-sm">
+          A sent quote cannot be edited. Any change is a new version that the customer must approve
+          again.
         </p>
+        <ul class="mt-2 space-y-3" data-testid="quotes">
+          {dq.quotes.map((q) => (
+            <li
+              class="rounded border border-black/10 p-3 text-sm"
+              data-testid={`quote-v${q.quoteVersion}`}
+            >
+              <strong>Version {q.quoteVersion}</strong> ·{" "}
+              <span data-testid="quote-status">{label(q.status)}</span> · total{" "}
+              {formatPaise(q.totalPaise)}
+              {q.expiresAt && ` · expires ${fmt(q.expiresAt)}`}
+              {q.decision &&
+                ` · ${q.decision.decision} (${label(q.decision.mode)}) ${fmt(q.decision.decidedAt)}`}
+              <table class="mt-1 w-full text-left">
+                <tbody>
+                  {q.items.map((it) => (
+                    <tr>
+                      <td class="pr-2">{it.lineNo}.</td>
+                      <td class="pr-2">{label(it.kind)}</td>
+                      <td class="pr-2">{it.description}</td>
+                      <td class="pr-2">
+                        {it.quantity} × {formatPaise(it.unitPaise)}
+                      </td>
+                      <td>{formatPaise(it.amountPaise)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p class="mt-1 text-black/70">
+                Taxes: not included — tax treatment awaits owner configuration. Terms{" "}
+                {q.termsVersion}.
+              </p>
+              {q.status === "draft" && quotable && (
+                <form method="post" action={action} class="mt-2 flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="action" value="send_quote" />
+                  <input type="hidden" name="reference" value={d.reference} />
+                  <input type="hidden" name="version" value={job.version} />
+                  <input type="hidden" name="quoteVersion" value={q.quoteVersion} />
+                  <input type="hidden" name="rowVersion" value={q.rowVersion} />
+                  <label class="flex flex-col">
+                    Valid for (days)
+                    <input
+                      type="number"
+                      name="validDays"
+                      min="1"
+                      max="30"
+                      value="7"
+                      required
+                      class={input}
+                    />
+                  </label>
+                  <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+                    Send to customer
+                  </button>
+                </form>
+              )}
+              {q.status === "sent" &&
+                job.status === "awaiting_approval" &&
+                q.expiresAt !== null &&
+                q.expiresAt <= Date.now() && (
+                  <form method="post" action={action} class="mt-2">
+                    <input type="hidden" name="action" value="expire_quote" />
+                    <input type="hidden" name="reference" value={d.reference} />
+                    <input type="hidden" name="version" value={job.version} />
+                    <input type="hidden" name="quoteVersion" value={q.quoteVersion} />
+                    <button class="min-h-11 rounded border border-graphite px-3">
+                      Mark expired
+                    </button>
+                  </form>
+                )}
+            </li>
+          ))}
+        </ul>
+
+        {sentQuote && job.status === "awaiting_approval" && (
+          <div class="mt-4 rounded border border-black/10 p-3">
+            <h3 class="font-semibold">In-person customer decision (assisted)</h3>
+            <p class="text-sm">
+              For customers without a verified account. Show the customer this exact quote version,
+              get their signed decision, then record it. A different team member must review and
+              confirm it. This does not create a login or verify the customer's phone.
+            </p>
+            <form
+              method="post"
+              action={action}
+              class="mt-2 flex flex-wrap items-end gap-2"
+              data-testid="assisted-form"
+            >
+              <input type="hidden" name="action" value="record_assisted" />
+              <input type="hidden" name="reference" value={d.reference} />
+              <input type="hidden" name="quoteVersion" value={sentQuote.quoteVersion} />
+              <label class="flex flex-col text-sm">
+                Customer's decision
+                <select name="decision" class={input}>
+                  <option value="quote_approve">Approve version {sentQuote.quoteVersion}</option>
+                  <option value="quote_reject">Decline version {sentQuote.quoteVersion}</option>
+                </select>
+              </label>
+              <label class="flex flex-col text-sm">
+                How it was given
+                <select name="acknowledgementMethod" class={input}>
+                  <option value="in_person_signature">Signed in person</option>
+                  <option value="in_person_written_acknowledgment">
+                    Written acknowledgment in person
+                  </option>
+                </select>
+              </label>
+              <label class="flex flex-col text-sm">
+                Evidence reference
+                <input
+                  name="evidenceRef"
+                  required
+                  maxlength="120"
+                  class={input}
+                  placeholder="e.g. signed quote form number"
+                />
+              </label>
+              <label class="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="ownershipConfirmed"
+                  value="1"
+                  required
+                  class="h-5 w-5"
+                />
+                Person matched to this booking and battery record
+              </label>
+              <button class="min-h-11 rounded border border-graphite px-4">
+                Record acknowledgment
+              </button>
+            </form>
+            {dq.pending.length > 0 && (
+              <ul class="mt-3 space-y-2 text-sm" data-testid="pending-assisted">
+                {dq.pending.map((p) => (
+                  <li>
+                    {label(p.action)} for version {p.quoteVersion} · {label(p.method)} · evidence{" "}
+                    {p.evidenceRef} · recorded by {p.recordedBy} · expires {fmt(p.expiresAt)}
+                    {p.recordedById === me ? (
+                      <span class="block">Waiting for review by another team member.</span>
+                    ) : (
+                      <form method="post" action={action} class="mt-1">
+                        <input type="hidden" name="action" value="execute_assisted" />
+                        <input type="hidden" name="reference" value={d.reference} />
+                        <input type="hidden" name="authorizationId" value={p.id} />
+                        <input type="hidden" name="authorizationVersion" value={p.version} />
+                        <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+                          Review and confirm customer decision
+                        </button>
+                      </form>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
+        {quotable && !hasDraft && dq.reports.some((r) => r.publishedAt) && (
+          <form method="post" action={action} class="mt-4 space-y-2" data-testid="quote-form">
+            <input type="hidden" name="action" value="create_quote" />
+            <input type="hidden" name="reference" value={d.reference} />
+            <h3 class="font-semibold">
+              {dq.quotes.length ? "New quote version" : "Prepare quote"}
+            </h3>
+            {[1, 2, 3, 4].map((n) => (
+              <div class="flex flex-wrap items-end gap-2">
+                <label class="flex flex-col text-sm">
+                  Line {n} type
+                  <select name={`item${n}_kind`} class={input}>
+                    <option value="labour">Labour</option>
+                    <option value="part">Part</option>
+                    <option value="diagnostic">Diagnostic</option>
+                    <option value="other">Other</option>
+                  </select>
+                </label>
+                <label class="flex flex-1 flex-col text-sm">
+                  Line {n} description
+                  <input name={`item${n}_description`} maxlength="200" class={input} />
+                </label>
+                <label class="flex flex-col text-sm">
+                  Line {n} quantity
+                  <input
+                    name={`item${n}_quantity`}
+                    value="1"
+                    inputmode="numeric"
+                    class={`${input} w-20`}
+                  />
+                </label>
+                <label class="flex flex-col text-sm">
+                  Line {n} unit price (₹)
+                  <input name={`item${n}_unit`} inputmode="decimal" class={`${input} w-32`} />
+                </label>
+              </div>
+            ))}
+            <label class="flex flex-col text-sm">
+              Note for the customer (optional)
+              <input name="customerNote" maxlength="500" class={input} />
+            </label>
+            <button class="min-h-11 rounded bg-brand px-4 font-semibold text-white">
+              Save draft quote
+            </button>
+          </form>
+        )}
       </section>
     )}
 

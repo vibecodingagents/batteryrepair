@@ -2,9 +2,9 @@
 
 - **Kit version:** 4.3 (merged from `main` on 2026-11-30; Phase 0 below was built against v4.0 and remains valid — only docs changed).
 - **Selected release profile (planning target):** BANGALORE-REPAIR (doc 13 default). VENDOR-REFERRALS and STORE-CHECKOUT stay Planned behind their own gates.
-- **Current gate:** WORKSHOP — slice 1 of 4 complete locally (booking, physical intake, battery identity, custody, holds; see "WORKSHOP evidence"). CORE-FOUNDATION, AUTH-FOUNDATION, MONETIZATION-BASELINE, PUBLIC-CATALOGUE and INQUIRY-CRM are complete locally; staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
+- **Current gate:** WORKSHOP — slices 1–2 of 4 complete locally (booking, intake, custody, holds; diagnosis, versioned quotes, customer and assisted approval; see "WORKSHOP evidence"). CORE-FOUNDATION, AUTH-FOUNDATION, MONETIZATION-BASELINE, PUBLIC-CATALOGUE and INQUIRY-CRM are complete locally; staging proof blocked on staging resources, the live Resend adapter and the real Turnstile widget (D-020).
 - **Last updated:** 2026-12-01
-- **Next step:** WORKSHOP slice 2: versioned diagnostic reports, versioned quotes with expiry, customer approval (verified self-service and reviewed assisted path, doc 50 §6.1), re-approval on scope change.
+- **Next step:** WORKSHOP slice 3: repair work and parts (non-stock until PARTS-RECEIVING), QA signoff, handover with recipient verification (self-service and assisted), branch-scoped technician portal.
 
 ## v4.3 gate mapping
 | v4.3 gate | Status | Notes |
@@ -13,9 +13,22 @@
 | AUTH-FOUNDATION | ✅ local · ⏳ staging | See "AUTH-FOUNDATION evidence" below. Not yet: live Resend adapter, real Turnstile widget, readiness-approval operator command, remote owner-grant procedure, real Google test (no credentials), reviewed privileged recovery rehearsal (D-020). |
 | PUBLIC-CATALOGUE | ✅ local · ⏳ owner input/staging | See "PUBLIC-CATALOGUE evidence". Waiting on: real business details and coverage, policies (owner chose to add privacy policy later), GTM container for a staging test, staging run. |
 | INQUIRY-CRM | ✅ local · ⏳ owner input/staging | See "INQUIRY-CRM evidence". Waiting on: approved service-notice text, verified business hours for the SLA clock, Turnstile widget keys, named intake staff. Guest-enquiry claim into an account and external notification channels stay Planned. |
-| WORKSHOP | 🔨 slice 1/4 local | Done: booking from lead, scheduling, physical check-in, battery identity, custody history, safety/identity/ownership holds, technician assignment, start diagnosis. Next: diagnosis + versioned quotes + customer approval; then work/QA/handover; then after-sales cases, invoices/warranty snapshots, old-pack disposition. |
+| WORKSHOP | 🔨 slices 1–2/4 local | Done: booking from lead, scheduling, physical check-in, battery identity, custody, holds, technician assignment; versioned diagnosis, versioned frozen quotes, verified self-service and reviewed assisted approval, scope-change re-approval, expiry. Next: work/QA/handover; then after-sales cases, invoices/warranty snapshots, old-pack disposition. |
 | MONETIZATION-BASELINE | ✅ local | See "MONETIZATION-BASELINE evidence". Sponsor/affiliate/reporting tables and adapters stay Planned under their own gates. |
 | Gate 0A (OTP) | **Retired** | Doc 50 supersedes it. Email/SMS/WhatsApp OTP are now AUTH-EMAIL-OTP / AUTH-SMS-OTP / AUTH-WHATSAPP-OTP expansion gates; no MSG91/WhatsApp account is needed for launch. |
+
+## WORKSHOP evidence — slice 2 (2026-12-01)
+| Requirement (docs 05, 08, 50 §6.1) | Implementation | Test evidence |
+|---|---|---|
+| Versioned diagnosis | `diagnostic_reports` (unique job+version); private findings/measurements/cause vs reviewed customer summary; assigned technician or manager writes; publishing freezes the version (trigger) and moves the job to quote_pending | `tests/integration/workshop-quotes.test.ts` |
+| Versioned quotes | `repair_quotes` + `quote_items` in paise (amount = qty × unit CHECK); one draft at a time; needs a published diagnosis; sending sets expiry + SHA-256 content hash, freezes content/items (triggers) and supersedes the previous sent version; rupee input converted without floats | quote tests, `tests/unit/workshop.test.ts`, E2E |
+| Scope change | Sending a new version after approval moves the job back to awaiting_approval; the old approval stays as history and cannot authorize new scope | quote tests |
+| Self-service approval | Only the booking's account owner with verified email, on the exact displayed version (hash match, unexpired); concurrent approve/reject → exactly one; `quote_decisions` append-only, one per quote | quote tests |
+| Assisted approval | `assisted_customer_authorizations`: one staff member records the in-person signed decision with evidence and ownership match; a different member with `repairs.manage` reviews and executes; consumed once in the decision batch; customer (account or guest lead) stays the decision-maker; new quote version revokes pending records; expiry enforced; no login, session or phone verification created | quote tests + E2E (recorder cannot confirm own record) |
+| Expiry and rejection | Staff can expire only after the expiry time; rejection and expiry close the job with a reason | quote tests |
+| Customer view | `/my-account/repairs` and `/my-account/repairs/[RB-…]`: customer-safe status, published summary, current quote with explicit confirmation checkboxes; private findings never projected | quote tests |
+
+Owner inputs added: quote terms wording (currently `2026-12-draft-1`, marked DRAFT), tax treatment for quotes/invoices (quotes currently show "taxes not included"), acceptable in-person ownership evidence and staff trained for assisted decisions (doc 50 §6.1).
 
 ## WORKSHOP evidence — slice 1 (2026-12-01)
 | Requirement (docs 05, 08, 57) | Implementation | Test evidence |
@@ -190,7 +203,7 @@ Not built (Planned, with dependency): verified claim of guest enquiries into an 
 All 19 environment flags are **off** (`FEATURE_FLAGS=""`); external-effect flags cannot be enabled in local/test. Customer auth methods moved to the doc 50 policy: desired defaults seeded per doc 50; effective locally = email/password, verification, reset; Google off (not configured); guest booking effective locally (abuse protection synthetic), outside local/test it needs Turnstile keys; guest checkout blocked (STORE-CHECKOUT); all OTP Planned/off. No staging/production environments are configured.
 
 ## Next step
-WORKSHOP slice 2: diagnosis reports, versioned quotes, customer approval paths.
+WORKSHOP slice 3: work/parts, QA signoff, handover, technician portal.
 
 ## Owner inputs and when they are needed
 | Input | Needed for | When |
@@ -205,5 +218,7 @@ WORKSHOP slice 2: diagnosis reports, versioned quotes, customer approval paths.
 | Verified business hours (SLA clock; proposed Mon–Sat 09:30–18:30 IST) and first-contact target (proposed 2 business hours, 30 min urgent) | Staff SLA and overdue alerts | Before PUBLIC-INQUIRY launch |
 | Named intake staff to receive the `leads.intake` grant | Staff inbox access | Before PUBLIC-INQUIRY launch |
 | Verified branch details (address, hours, readiness) and which battery services it is approved and qualified for | Accepting physical batteries | Before BANGALORE-REPAIR launch |
+| Quote terms wording, tax treatment (GST registration/rates) for quotes and invoices | Sending real quotes | Before BANGALORE-REPAIR launch |
+| Acceptable in-person ownership evidence for assisted decisions, and which staff are trained to record/review them (doc 50 §6.1) | Phone-only customers approving quotes | Before BANGALORE-REPAIR launch |
 | Workshop intake acknowledgment form wording and the operating/safety requirements for battery handling (reviewed by qualified people) | Physical intake | Before BANGALORE-REPAIR launch |
 | Resend domain, Turnstile keys, Google OAuth credentials | Customer auth on staging/production | Before staging UAT | Before staging UAT: Resend adapter, Turnstile widget, readiness-approval operator command (D-020).

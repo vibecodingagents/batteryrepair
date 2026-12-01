@@ -122,3 +122,17 @@ export const HOLD_REASONS: Record<HoldType, readonly string[]> = {
   ownership: ["ownership_unconfirmed", "ownership_disputed"],
   quality: ["qa_failed", "awaiting_qa"],
 };
+
+/** "1234" / "1234.5" / "1234.50" rupees → integer paise, without floating point. */
+export function rupeesToPaise(raw: string): number | null {
+  const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(raw.trim());
+  if (!m) return null;
+  return Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
+}
+
+/** Integer paise → "₹1,234.50" (display only). */
+export function formatPaise(paise: number): string {
+  const rupees = Math.trunc(paise / 100);
+  const rest = String(Math.abs(paise % 100)).padStart(2, "0");
+  return `₹${rupees.toLocaleString("en-IN")}.${rest}`;
+}

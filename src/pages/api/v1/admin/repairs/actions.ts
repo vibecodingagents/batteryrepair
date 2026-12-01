@@ -18,8 +18,20 @@ import {
   BOOKING_REF_RE,
   CONDITION_CODES,
   HOLD_TYPES,
+  rupeesToPaise,
 } from "../../../../../domains/workshop/rules";
 import { sameOrigin } from "../../../../../lib/http/guards";
+import {
+  createQuoteDraft,
+  DIAGNOSIS,
+  executeAssistedDecision,
+  expireQuote,
+  publishDiagnosticReport,
+  recordAssistedAuthorization,
+  saveDiagnosticReport,
+  sendQuote,
+  type QuoteItemInput,
+} from "../../../../../domains/workshop/quotes";
 
 export const prerender = false;
 
@@ -95,6 +107,56 @@ const schema = z.discriminatedUnion("action", [
     type: z.enum(HOLD_TYPES),
     reason: z.string().min(1).max(60),
     evidenceRef: text(120),
+  }),
+  z.object({
+    action: z.literal("save_report"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    findings: z.string().trim().min(1).max(4000),
+    measurements: text(2000),
+    suspectedCause: text(500),
+    recommendation: z.enum(DIAGNOSIS.RECOMMENDATIONS),
+    safetyDecision: z.enum(DIAGNOSIS.SAFETY_DECISIONS),
+    customerSummary: z.string().trim().min(1).max(1000),
+  }),
+  z.object({
+    action: z.literal("publish_report"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    reportVersion: version,
+    version,
+  }),
+  z.object({
+    action: z.literal("create_quote"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    customerNote: text(500),
+  }),
+  z.object({
+    action: z.literal("send_quote"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    quoteVersion: version,
+    rowVersion: version,
+    version,
+    validDays: z.coerce.number().int().min(1).max(30),
+  }),
+  z.object({
+    action: z.literal("expire_quote"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    quoteVersion: version,
+    version,
+  }),
+  z.object({
+    action: z.literal("record_assisted"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    quoteVersion: version,
+    decision: z.enum(["quote_approve", "quote_reject"]),
+    acknowledgementMethod: z.enum(["in_person_signature", "in_person_written_acknowledgment"]),
+    ownershipConfirmed: z.literal("1"),
+    evidenceRef: z.string().trim().min(1).max(120),
+  }),
+  z.object({
+    action: z.literal("execute_assisted"),
+    reference: z.string().regex(BOOKING_REF_RE),
+    authorizationId: z.uuid(),
+    authorizationVersion: version,
   }),
   z.object({
     action: z.literal("release_hold"),
@@ -230,6 +292,94 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
           requestId,
         );
         break;
+      case "save_report":
+        await saveDiagnosticReport(
+          env.DB,
+          actor,
+          {
+            bookingReference: i.reference,
+            findings: i.findings,
+            ...(i.measurements ? { measurements: i.measurements } : {}),
+            ...(i.suspectedCause ? { suspectedCause: i.suspectedCause } : {}),
+            recommendation: i.recommendation,
+            safetyDecision: i.safetyDecision,
+            customerSummary: i.customerSummary,
+          },
+          requestId,
+        );
+        break;
+      case "publish_report":
+        await publishDiagnosticReport(
+          env.DB,
+          actor,
+          { bookingReference: i.reference, reportVersion: i.reportVersion, jobVersion: i.version },
+          requestId,
+        );
+        break;
+      case "create_quote": {
+        const items = parseQuoteItems(form);
+        if (!items) return go(target, { error: "invalid" });
+        await createQuoteDraft(
+          env.DB,
+          actor,
+          {
+            bookingReference: i.reference,
+            items,
+            ...(i.customerNote ? { customerNote: i.customerNote } : {}),
+          },
+          requestId,
+        );
+        break;
+      }
+      case "send_quote":
+        await sendQuote(
+          env.DB,
+          actor,
+          {
+            bookingReference: i.reference,
+            quoteVersion: i.quoteVersion,
+            rowVersion: i.rowVersion,
+            jobVersion: i.version,
+            validDays: i.validDays,
+          },
+          requestId,
+        );
+        break;
+      case "expire_quote":
+        await expireQuote(
+          env.DB,
+          actor,
+          { bookingReference: i.reference, quoteVersion: i.quoteVersion, jobVersion: i.version },
+          requestId,
+        );
+        break;
+      case "record_assisted":
+        await recordAssistedAuthorization(
+          env.DB,
+          actor,
+          {
+            bookingReference: i.reference,
+            quoteVersion: i.quoteVersion,
+            action: i.decision,
+            acknowledgementMethod: i.acknowledgementMethod,
+            ownershipConfirmed: true,
+            evidenceRef: i.evidenceRef,
+          },
+          requestId,
+        );
+        break;
+      case "execute_assisted":
+        await executeAssistedDecision(
+          env.DB,
+          actor,
+          {
+            bookingReference: i.reference,
+            authorizationId: i.authorizationId,
+            authorizationVersion: i.authorizationVersion,
+          },
+          requestId,
+        );
+        break;
       case "release_hold":
         await releaseHold(
           env.DB,
@@ -251,3 +401,31 @@ export const POST: APIRoute = async ({ request, locals, redirect }) => {
     throw err;
   }
 };
+
+const ITEM_KINDS = ["labour", "part", "diagnostic", "other"] as const;
+/** Up to 8 item rows; rupee amounts ("1234.50") converted to integer paise without floats. */
+function parseQuoteItems(form: FormData): QuoteItemInput[] | null {
+  const items: QuoteItemInput[] = [];
+  for (let n = 1; n <= 8; n++) {
+    const description = String(form.get(`item${n}_description`) ?? "").trim();
+    const kind = String(form.get(`item${n}_kind`) ?? "");
+    const qty = String(form.get(`item${n}_quantity`) ?? "").trim();
+    const rupees = String(form.get(`item${n}_unit`) ?? "").trim();
+    if (!description && !rupees) continue;
+    const unitPaise = rupeesToPaise(rupees);
+    if (
+      !description ||
+      unitPaise === null ||
+      !(ITEM_KINDS as readonly string[]).includes(kind) ||
+      !/^\d{1,4}$/.test(qty)
+    )
+      return null;
+    items.push({
+      kind: kind as QuoteItemInput["kind"],
+      description,
+      quantity: Number(qty),
+      unitPaise,
+    });
+  }
+  return items.length ? items : null;
+}

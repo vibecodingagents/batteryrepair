@@ -128,3 +128,11 @@ Doc 61 registry lives in code (`src/domains/capabilities/registry.ts`), not in D
 - **Evidence references are text for now:** acknowledgment, ownership and hold evidence are recorded as references (e.g. a paper form number). Private photo/document uploads to R2 (doc 23) arrive with a later slice; nothing is uploaded or exposed publicly.
 - **Staff portal:** workshop screens live under `/admin` for MFA-assured admins with grants. A branch-scoped `/staff` technician portal is Planned with the work/QA slice.
 
+## D-027 — WORKSHOP slice 2: quotes and approvals (2026-12-01)
+- **Immutability in the database, not just the UI:** triggers freeze sent quotes, their items and published diagnostic reports; decisions are append-only. Any change is a new quote version.
+- **The content hash is the approval anchor.** Sending computes SHA-256 over booking, version, items, total, terms, note and expiry; a decision must present (self-service) or have recorded (assisted) the same hash, and the guarded update re-checks it with the expiry.
+- **Assisted decisions use two people.** Doc 50 requires a staff recorder and a required reviewer. With the existing permission set, recording requires `quotes.manage` and executing requires `repairs.manage`, and the executor must differ from the recorder (DB CHECK and guarded update). A dedicated `assisted.record` grant can be split out later if the owner wants recording limited to fewer people.
+- **Tax is not invented.** Quotes store a total in paise and the terms snapshot; screens say taxes are not included until the owner provides the tax treatment. Terms text is an explicit DRAFT placeholder.
+- **Rejection closes the job** (doc 08: rejected is terminal); returning the battery happens through the handover slice. Expiry is a staff action allowed only after the expiry time; an automatic expiry sweep can be added to the jobs worker later.
+- **Guests cannot self-approve.** Their scoped guest session proves only that they submitted the enquiry, not identity, so phone-only/guest customers decide through the assisted in-person process.
+

@@ -1,0 +1,199 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import { getCustomerRepair } from "../../../domains/workshop/quote-queries";
+import { formatPaise } from "../../../domains/workshop/rules";
+import { enforcePortal } from "../../../lib/http/portal";
+const denied = enforcePortal(Astro, "customer");
+if (denied) return denied;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const r = await getCustomerRepair(env.DB, Astro.locals.actor, Astro.params.reference ?? "");
+if (!r) return new Response("Not found", { status: 404 });
+const actor = Astro.locals.actor!;
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+const STATUS: Record<string, string> = {
+  triage: "Request under review",
+  needs_info: "We need more information",
+  scheduled: "Appointment confirmed",
+  checked_in: "Battery received",
+  diagnosing: "Being assessed",
+  quote_pending: "Preparing your quote",
+  awaiting_approval: "Waiting for your decision",
+  approved: "Approved — work being scheduled",
+  parts_pending: "Waiting for parts",
+  repair_in_progress: "Repair in progress",
+  quality_check: "Final checks",
+  ready: "Ready for collection",
+  safety_hold: "Paused for a safety review",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  declined: "Not able to proceed",
+  rejected: "Quote declined",
+  expired: "Quote expired",
+  no_show: "Appointment missed",
+};
+const status = STATUS[r.jobStatus ?? r.bookingStatus] ?? "In progress";
+const current = r.quotes.find(
+  (q) => q.status === "sent" && q.expiresAt !== null && q.expiresAt > Date.now(),
+);
+const p = Astro.url.searchParams;
+const ERR: Record<string, string> = {
+  stale: "This quote changed or was already decided. Review the latest version below.",
+  transition_not_allowed: "This quote can no longer be decided online.",
+  forbidden: "Please verify your email address before deciding on a quote.",
+  invalid: "Please tick the confirmation box and try again.",
+  not_found: "We could not find that repair.",
+};
+---
+
+<Private title={`Repair ${r.reference}`} portal="My account">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/my-account">
+      My account
+    </a>{" "}
+    ›{" "}
+    <a class="underline" href="/my-account/repairs">
+      Repairs
+    </a>{" "}
+    › {r.reference}
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">
+    Repair <span class="font-mono">{r.reference}</span>
+  </h1>
+  <p class="mt-1 text-lg" data-testid="customer-status">
+    {status}
+  </p>
+  {r.scheduledAt && (
+    <p>
+      Appointment: {fmt(r.scheduledAt)} IST · {r.branch}
+    </p>
+  )}
+  {p.get("ok") && (
+    <p role="status" class="mt-3 rounded border-l-4 border-brand bg-white p-3">
+      {p.get("ok") === "approved"
+        ? "Thank you — you approved the quote."
+        : "You declined the quote. Our team will contact you about returning your battery."}
+    </p>
+  )}
+  {p.get("error") && (
+    <p role="alert" class="mt-3 rounded border-l-4 border-danger bg-white p-3">
+      {ERR[p.get("error")!] ?? "Something went wrong."}
+    </p>
+  )}
+
+  {r.reports.length > 0 && (
+    <section aria-labelledby="h-diag" class="mt-6 rounded bg-white p-4">
+      <h2 id="h-diag" class="text-lg font-semibold">
+        Our assessment
+      </h2>
+      <p class="mt-1" data-testid="customer-diagnosis">
+        {r.reports[0]!.customerSummary}
+      </p>
+    </section>
+  )}
+
+  {current && (
+    <section
+      aria-labelledby="h-quote"
+      class="mt-6 rounded bg-white p-4"
+      data-testid="customer-quote"
+    >
+      <h2 id="h-quote" class="text-lg font-semibold">
+        Quote version {current.quoteVersion}
+      </h2>
+      <table class="mt-2 w-full text-left text-sm">
+        <thead>
+          <tr class="border-b border-black/20">
+            <th class="p-1">Item</th>
+            <th class="p-1">Qty</th>
+            <th class="p-1">Price</th>
+            <th class="p-1">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          {current.items.map((it) => (
+            <tr class="border-b border-black/10">
+              <td class="p-1">{it.description}</td>
+              <td class="p-1">{it.quantity}</td>
+              <td class="p-1">{formatPaise(it.unitPaise)}</td>
+              <td class="p-1">{formatPaise(it.amountPaise)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <td class="p-1 font-semibold" colspan="3">
+              Total
+            </td>
+            <td class="p-1 font-semibold" data-testid="quote-total">
+              {formatPaise(current.totalPaise)}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+      <p class="mt-1 text-sm">
+        Applicable taxes are not included in this draft quote. Valid until {fmt(current.expiresAt!)}{" "}
+        IST.
+      </p>
+      {current.note && <p class="mt-1 text-sm">Note: {current.note}</p>}
+      <details class="mt-2 text-sm">
+        <summary class="cursor-pointer underline">Terms (version {current.termsVersion})</summary>
+        <p class="mt-1">{current.terms}</p>
+      </details>
+      {actor.emailVerified ? (
+        <div class="mt-3 flex flex-wrap gap-3">
+          {(["approved", "rejected"] as const).map((dec) => (
+            <form
+              method="post"
+              action="/api/v1/account/repairs/decision"
+              class="flex flex-col gap-2"
+            >
+              <input type="hidden" name="reference" value={r.reference} />
+              <input type="hidden" name="quoteVersion" value={current.quoteVersion} />
+              <input type="hidden" name="snapshotHash" value={current.snapshotHash} />
+              <input type="hidden" name="decision" value={dec} />
+              <label class="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="confirm" value="1" required class="mt-1 h-5 w-5" />
+                {dec === "approved"
+                  ? `I approve quote version ${current.quoteVersion} for ${formatPaise(current.totalPaise)} and its terms.`
+                  : `I decline quote version ${current.quoteVersion}.`}
+              </label>
+              <button
+                class={
+                  dec === "approved"
+                    ? "min-h-11 rounded bg-brand px-4 font-semibold text-white"
+                    : "min-h-11 rounded border border-graphite px-4"
+                }
+              >
+                {dec === "approved" ? "Approve quote" : "Decline quote"}
+              </button>
+            </form>
+          ))}
+        </div>
+      ) : (
+        <p class="mt-3 text-sm">
+          Please verify your email address to decide online, or visit the workshop to decide in
+          person.
+        </p>
+      )}
+    </section>
+  )}
+
+  <section aria-labelledby="h-updates" class="mt-6 rounded bg-white p-4">
+    <h2 id="h-updates" class="text-lg font-semibold">
+      Updates
+    </h2>
+    <ul class="mt-2 space-y-1 text-sm">
+      {r.timeline.map((e) => (
+        <li>
+          {fmt(e.at)} — {e.message}
+        </li>
+      ))}
+    </ul>
+  </section>
+</Private>

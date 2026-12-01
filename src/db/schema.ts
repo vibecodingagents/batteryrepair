@@ -1989,3 +1989,222 @@ export const assetJobLinks = sqliteTable(
     ),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// WORKSHOP slice 2 (docs 05, 08, 50 §6.1): diagnosis, versioned quotes and
+// customer decisions. Money in INTEGER paise. Tax treatment is not invented:
+// quotes carry the total and the approved terms snapshot only.
+// ---------------------------------------------------------------------------
+export const diagnosticReports = sqliteTable(
+  "diagnostic_reports",
+  {
+    id: text("id").primaryKey(),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => repairJobs.id),
+    version: integer("version").notNull(),
+    /** Private technical content: never projected to customers. */
+    findings: text("findings").notNull(),
+    measurements: text("measurements"),
+    suspectedCause: text("suspected_cause"),
+    recommendation: text("recommendation", {
+      enum: [
+        "repair",
+        "replace_component",
+        "replace_pack",
+        "not_economical",
+        "not_repairable",
+        "no_fault_found",
+      ],
+    }).notNull(),
+    safetyDecision: text("safety_decision", {
+      enum: ["safe_to_proceed", "restricted_handling", "unsafe_do_not_proceed"],
+    }).notNull(),
+    /** Reviewed customer-safe wording; the only text shown to the customer. */
+    customerSummary: text("customer_summary").notNull(),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => user.id),
+    createdAt: integer("created_at").notNull(),
+    publishedAt: integer("published_at"),
+    publishedBy: text("published_by").references(() => user.id),
+  },
+  (t) => [
+    uniqueIndex("diagnostic_reports_job_version_uq").on(t.jobId, t.version),
+    check(
+      "diagnostic_reports_recommendation_ck",
+      sql`${t.recommendation} in ('repair','replace_component','replace_pack','not_economical','not_repairable','no_fault_found')`,
+    ),
+    check(
+      "diagnostic_reports_safety_ck",
+      sql`${t.safetyDecision} in ('safe_to_proceed','restricted_handling','unsafe_do_not_proceed')`,
+    ),
+    check(
+      "diagnostic_reports_publish_ck",
+      sql`(${t.publishedAt} is null) = (${t.publishedBy} is null)`,
+    ),
+    check("diagnostic_reports_version_ck", sql`${t.version} >= 1`),
+  ],
+);
+
+export const QUOTE_STATUSES = [
+  "draft",
+  "sent",
+  "approved",
+  "rejected",
+  "expired",
+  "superseded",
+] as const;
+
+export const repairQuotes = sqliteTable(
+  "repair_quotes",
+  {
+    id: text("id").primaryKey(),
+    bookingId: text("booking_id")
+      .notNull()
+      .references(() => repairBookings.id),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => repairJobs.id),
+    /** Customer-facing quote version (1, 2, …) per booking. */
+    quoteVersion: integer("quote_version").notNull(),
+    status: text("status", { enum: QUOTE_STATUSES }).notNull().default("draft"),
+    totalPaise: integer("total_paise").notNull(),
+    termsVersion: text("terms_version").notNull(),
+    termsSnapshot: text("terms_snapshot").notNull(),
+    customerNote: text("customer_note"),
+    expiresAt: integer("expires_at"),
+    /** SHA-256 over the exact sent content (items, total, terms, expiry, version). */
+    snapshotHash: text("snapshot_hash"),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: integer("created_at").notNull(),
+    sentAt: integer("sent_at"),
+    sentBy: text("sent_by").references(() => user.id),
+    /** Optimistic concurrency for the row itself. */
+    version: integer("version").notNull().default(1),
+  },
+  (t) => [
+    uniqueIndex("repair_quotes_booking_version_uq").on(t.bookingId, t.quoteVersion),
+    index("repair_quotes_job_status_idx").on(t.jobId, t.status),
+    check(
+      "repair_quotes_status_ck",
+      sql`${t.status} in ('draft','sent','approved','rejected','expired','superseded')`,
+    ),
+    check("repair_quotes_total_ck", sql`${t.totalPaise} between 0 and 1000000000000`),
+    check(
+      "repair_quotes_sent_ck",
+      sql`${t.status} = 'draft' or (${t.sentAt} is not null and ${t.expiresAt} is not null and ${t.snapshotHash} is not null)`,
+    ),
+  ],
+);
+
+export const quoteItems = sqliteTable(
+  "quote_items",
+  {
+    id: text("id").primaryKey(),
+    quoteId: text("quote_id")
+      .notNull()
+      .references(() => repairQuotes.id),
+    lineNo: integer("line_no").notNull(),
+    kind: text("kind", { enum: ["labour", "part", "diagnostic", "other"] }).notNull(),
+    productId: text("product_id").references(() => products.id),
+    description: text("description").notNull(),
+    quantity: integer("quantity").notNull(),
+    unitPaise: integer("unit_paise").notNull(),
+    amountPaise: integer("amount_paise").notNull(),
+  },
+  (t) => [
+    uniqueIndex("quote_items_line_uq").on(t.quoteId, t.lineNo),
+    check("quote_items_kind_ck", sql`${t.kind} in ('labour','part','diagnostic','other')`),
+    check("quote_items_qty_ck", sql`${t.quantity} between 1 and 1000`),
+    check("quote_items_unit_ck", sql`${t.unitPaise} between 0 and 100000000000`),
+    check("quote_items_amount_ck", sql`${t.amountPaise} = ${t.quantity} * ${t.unitPaise}`),
+  ],
+);
+
+export const assistedCustomerAuthorizations = sqliteTable(
+  "assisted_customer_authorizations",
+  {
+    id: text("id").primaryKey(),
+    resourceType: text("resource_type", { enum: ["repair_quote"] }).notNull(),
+    resourceId: text("resource_id").notNull(),
+    action: text("action", { enum: ["quote_approve", "quote_reject"] }).notNull(),
+    ownerUserId: text("owner_user_id").references(() => user.id),
+    ownerLeadId: text("owner_lead_id").references(() => leads.id),
+    expectedResourceVersion: integer("expected_resource_version").notNull(),
+    snapshotHash: text("snapshot_hash").notNull(),
+    acknowledgementMethod: text("acknowledgement_method", {
+      enum: ["in_person_signature", "in_person_written_acknowledgment"],
+    }).notNull(),
+    acknowledgedAt: integer("acknowledged_at").notNull(),
+    ownershipCheck: text("ownership_check", { enum: ["matched_booking_and_asset"] }).notNull(),
+    evidenceRef: text("evidence_ref").notNull(),
+    recordedBy: text("recorded_by")
+      .notNull()
+      .references(() => user.id),
+    reviewedBy: text("reviewed_by").references(() => user.id),
+    status: text("status", { enum: ["pending", "consumed", "rejected", "revoked", "expired"] })
+      .notNull()
+      .default("pending"),
+    expiresAt: integer("expires_at").notNull(),
+    consumedAt: integer("consumed_at"),
+    createdAt: integer("created_at").notNull(),
+    version: integer("version").notNull().default(1),
+  },
+  (t) => [
+    index("assisted_auth_resource_idx").on(t.resourceType, t.resourceId, t.status),
+    check("assisted_auth_resource_ck", sql`${t.resourceType} in ('repair_quote')`),
+    check("assisted_auth_action_ck", sql`${t.action} in ('quote_approve','quote_reject')`),
+    check("assisted_auth_owner_ck", sql`(${t.ownerUserId} is null) <> (${t.ownerLeadId} is null)`),
+    check(
+      "assisted_auth_status_ck",
+      sql`${t.status} in ('pending','consumed','rejected','revoked','expired')`,
+    ),
+    check(
+      "assisted_auth_consumed_ck",
+      sql`(${t.status} = 'consumed') = (${t.consumedAt} is not null and ${t.reviewedBy} is not null)`,
+    ),
+    check(
+      "assisted_auth_reviewer_ck",
+      sql`${t.reviewedBy} is null or ${t.reviewedBy} <> ${t.recordedBy}`,
+    ),
+  ],
+);
+
+export const quoteDecisions = sqliteTable(
+  "quote_decisions",
+  {
+    id: text("id").primaryKey(),
+    /** One decision per quote version. */
+    quoteId: text("quote_id")
+      .notNull()
+      .unique()
+      .references(() => repairQuotes.id),
+    decision: text("decision", { enum: ["approved", "rejected"] }).notNull(),
+    decidedAt: integer("decided_at").notNull(),
+    approvedSnapshotHash: text("approved_snapshot_hash").notNull(),
+    approvalMode: text("approval_mode", { enum: ["self_service", "assisted"] }).notNull(),
+    /** The customer decision-maker (account) — never a staff member. */
+    customerUserId: text("customer_user_id").references(() => user.id),
+    ownerLeadId: text("owner_lead_id").references(() => leads.id),
+    assistedAuthorizationId: text("assisted_authorization_id")
+      .unique()
+      .references(() => assistedCustomerAuthorizations.id),
+    staffRecorderId: text("staff_recorder_id").references(() => user.id),
+    staffReviewerId: text("staff_reviewer_id").references(() => user.id),
+  },
+  (t) => [
+    check("quote_decisions_decision_ck", sql`${t.decision} in ('approved','rejected')`),
+    check(
+      "quote_decisions_mode_ck",
+      sql`(${t.approvalMode} = 'self_service' and ${t.customerUserId} is not null and ${t.assistedAuthorizationId} is null and ${t.staffRecorderId} is null)
+          or (${t.approvalMode} = 'assisted' and ${t.assistedAuthorizationId} is not null and ${t.staffRecorderId} is not null and ${t.staffReviewerId} is not null and ${t.staffReviewerId} <> ${t.staffRecorderId})`,
+    ),
+    check(
+      "quote_decisions_owner_ck",
+      sql`${t.customerUserId} is not null or ${t.ownerLeadId} is not null`,
+    ),
+  ],
+);

@@ -1,0 +1,35 @@
+---
+import { env } from "cloudflare:workers";
+import Private from "../../../layouts/Private.astro";
+import { listCustomerRepairs } from "../../../domains/workshop/quote-queries";
+import { enforcePortal } from "../../../lib/http/portal";
+const denied = enforcePortal(Astro, "customer");
+if (denied) return denied;
+Astro.response.headers.set("Cache-Control", "private, no-store");
+const rows = await listCustomerRepairs(env.DB, Astro.locals.actor);
+const label = (s: string | null) => (s ?? "—").replaceAll("_", " ");
+---
+
+<Private title="My repairs" portal="My account">
+  <nav aria-label="Breadcrumb" class="text-sm">
+    <a class="underline" href="/my-account">
+      My account
+    </a>{" "}
+    › Repairs
+  </nav>
+  <h1 class="mt-2 text-2xl font-bold">My repairs</h1>
+  {rows.length === 0 ? (
+    <p class="mt-3">No repairs are linked to this account.</p>
+  ) : (
+    <ul class="mt-4 space-y-2">
+      {rows.map((r) => (
+        <li class="rounded bg-white p-3" data-testid="my-repair">
+          <a class="font-mono font-semibold underline" href={`/my-account/repairs/${r.reference}`}>
+            {r.reference}
+          </a>{" "}
+          ·{r.jobStatus ? ` ${label(r.jobStatus)}` : ` ${label(r.bookingStatus)}`}
+        </li>
+      ))}
+    </ul>
+  )}
+</Private>

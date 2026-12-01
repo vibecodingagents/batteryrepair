@@ -65,6 +65,8 @@ export const ROUTE_PAGE_KINDS: Record<string, PageKind> = {
   "/admin/leads": "private_portal",
   "/admin/notifications": "private_portal",
   "/admin/repairs": "private_portal",
+  "/my-account/repairs": "private_portal",
+  "/my-account/repairs/[reference]": "private_portal",
   "/admin/repairs/[reference]": "private_portal",
   "/admin/repairs/assets": "private_portal",
   "/admin/repairs/assets/[tag]": "private_portal",

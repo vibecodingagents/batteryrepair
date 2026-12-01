@@ -110,4 +110,42 @@ test("workshop: lead → booking → schedule → check-in with safety hold → 
   await expect(page.getByTestId("job-technician")).not.toHaveText("Unassigned");
   await page.getByRole("button", { name: "Start diagnosis" }).click();
   await expect(page.getByTestId("job-status")).toHaveText("diagnosing");
+
+  // Diagnosis: internal findings stay internal; publishing moves to quote preparation.
+  const report = page.getByTestId("report-form");
+  await report.getByLabel("Findings (internal)").fill("DEMO internal finding: one cell group weak");
+  await report.getByLabel(/Measurements with units/).fill("DEMO 48.1 V");
+  await report
+    .getByLabel(/Customer summary/)
+    .fill("One section of the battery is weak and can be repaired.");
+  await report.getByRole("button", { name: "Save report version" }).click();
+  await page.getByRole("button", { name: "Publish customer summary" }).click();
+  await expect(page.getByTestId("job-status")).toHaveText("quote pending");
+
+  // Quote: amounts in rupees become exact paise; sending freezes it.
+  const quote = page.getByTestId("quote-form");
+  await quote.getByLabel("Line 1 description").fill("Battery section repair (demo)");
+  await quote.getByLabel("Line 1 unit price (₹)").fill("2500");
+  await quote.getByLabel("Line 2 type").selectOption("part");
+  await quote.getByLabel("Line 2 description").fill("Replacement cell group (demo)");
+  await quote.getByLabel("Line 2 quantity").fill("2");
+  await quote.getByLabel("Line 2 unit price (₹)").fill("1200.50");
+  await quote.getByRole("button", { name: "Save draft quote" }).click();
+  await expect(page.getByTestId("quote-v1")).toContainText("total ₹4,901.00");
+  await page.getByRole("button", { name: "Send to customer" }).click();
+  await expect(page.getByTestId("job-status")).toHaveText("awaiting approval");
+  await expect(page.getByTestId("quote-v1").getByTestId("quote-status")).toHaveText("sent");
+
+  // Assisted in-person decision: the recorder cannot confirm their own record.
+  const assisted = page.getByTestId("assisted-form");
+  await assisted.getByLabel("Evidence reference").fill("DEMO-SIGNED-QUOTE-1");
+  await assisted.getByLabel(/Person matched to this booking/).check();
+  await assisted.getByRole("button", { name: "Record acknowledgment" }).click();
+  await expect(page.getByTestId("pending-assisted")).toContainText(
+    "Waiting for review by another team member.",
+  );
+  await expect(
+    page.getByRole("button", { name: "Review and confirm customer decision" }),
+  ).toHaveCount(0);
+  await expect(page.getByTestId("job-status")).toHaveText("awaiting approval");
 });
