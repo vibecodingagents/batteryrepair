@@ -40,6 +40,8 @@ declare global {
   interface Window {
     dataLayer?: unknown[];
     __brTrack?: ((name: string, payload: Record<string, string>) => void) | undefined;
+    __brServerConfirmed?:
+      ((name: "generate_lead", payload: { lead_kind: string }) => void) | undefined;
   }
 }
 
@@ -136,10 +138,20 @@ export function initAnalytics(): void {
     }
   };
 
+  // Server-confirmed conversions (doc 18): GTM only. The canonical lead count
+  // comes from D1, so nothing is sent to first-party intake here.
+  const serverConfirmed = (name: string, payload: Record<string, string>) => {
+    if (name !== "generate_lead" || !readConsent().analytics || !cfg.gtm || !gtmLoaded) return;
+    const kind = payload.lead_kind ?? "";
+    if (!/^(repair|quote|fleet|unserved)$/.test(kind)) return;
+    window.dataLayer?.push({ event: "generate_lead", lead_kind: kind });
+  };
+
   const start = () => {
     if (!readConsent().analytics) return;
     if (cfg.gtm) loadGtm(cfg.gtm);
     window.__brTrack = send;
+    window.__brServerConfirmed = serverConfirmed;
   };
 
   // One page_view per document show (initial load and back/forward restore).
@@ -173,6 +185,7 @@ export function initAnalytics(): void {
       writeConsent(false);
       clearAnalyticsCookies();
       window.__brTrack = undefined;
+      window.__brServerConfirmed = undefined;
       if (gtmLoaded) location.reload();
     }),
   );

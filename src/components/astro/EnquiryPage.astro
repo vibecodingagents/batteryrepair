@@ -1,0 +1,63 @@
+---
+import { env } from "cloudflare:workers";
+import Public from "../../layouts/Public.astro";
+import Breadcrumbs from "./Breadcrumbs.astro";
+import SafetyNotice from "./SafetyNotice.astro";
+import EnquiryForm from "../react/EnquiryForm";
+import { listCategories } from "../../domains/catalogue/vehicles";
+import { getProduct } from "../../domains/catalogue/products";
+import { validSlug } from "../../domains/catalogue/visibility";
+import { SERVICE_NOTICE_VERSION } from "../../domains/leads/rules";
+import { demoOf } from "../../lib/http/page";
+import { turnstileModeFor } from "../../lib/http/turnstile-mode";
+
+interface Props {
+  kind: "repair" | "quote" | "fleet";
+  title: string;
+  path: string;
+  intro: string;
+}
+const { kind, title, path, intro } = Astro.props;
+const { config } = Astro.locals;
+const demo = demoOf(Astro);
+const categories = (await listCategories(env.DB, demo)).map((c) => ({
+  slug: c.slug,
+  name: c.name,
+}));
+const productSlug = kind === "quote" ? Astro.url.searchParams.get("product") : null;
+const product =
+  productSlug && validSlug(productSlug) ? await getProduct(env.DB, productSlug, demo) : null;
+const turnstile = turnstileModeFor(config);
+const paused = config.capabilityPauses.has("repair.intake");
+const open = !paused && turnstile.mode === "synthetic";
+// Query-dependent (product) and form pages are never shared-cached.
+Astro.response.headers.set("Cache-Control", "private, no-store");
+---
+
+<Public title={title} description={intro} indexable={false}>
+  <Breadcrumbs items={[{ name: title, href: path }]} />
+  <h1 class="text-3xl font-bold">{title}</h1>
+  <p class="mt-2 max-w-3xl">{intro}</p>
+  <SafetyNotice />
+  <div class="mt-6 max-w-3xl">
+    {open ? (
+      <>
+        <EnquiryForm
+          client:load
+          kind={kind}
+          categories={categories}
+          noticeVersion={SERVICE_NOTICE_VERSION}
+          turnstileToken={turnstile.mode === "synthetic" ? turnstile.token : null}
+          product={product ? { slug: product.slug, name: product.name } : null}
+        />
+        <noscript>
+          <p class="mt-4">This form needs JavaScript. Please enable it to send a request.</p>
+        </noscript>
+      </>
+    ) : (
+      <p role="status" data-testid="intake-unavailable">
+        Online requests are temporarily unavailable. Please try again later.
+      </p>
+    )}
+  </div>
+</Public>

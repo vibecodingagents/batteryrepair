@@ -43,6 +43,8 @@ export const ROUTE_PAGE_KINDS: Record<string, PageKind> = {
   "/search": "search",
   "/book-repair": "booking",
   "/request-quote": "booking",
+  "/fleet-services": "booking",
+  "/enquiry-received": "booking",
   "/about-us": "legal_contact",
   "/contact-us": "legal_contact",
   "/privacy-policy": "legal_contact",

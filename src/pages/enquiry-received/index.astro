@@ -1,0 +1,21 @@
+---
+import Public from "../../layouts/Public.astro";
+import EnquiryConfirmation from "../../components/react/EnquiryConfirmation";
+// Details are fetched client-side from an owner-only API; this HTML is generic.
+---
+
+<Public title="Request received" indexable={false}>
+  <h1 class="text-3xl font-bold">Thank you — we've received your request</h1>
+  <div class="mt-4 max-w-3xl">
+    <EnquiryConfirmation client:load />
+  </div>
+  <p class="mt-6">
+    <a class="underline" href="/find-my-battery">
+      Find your battery
+    </a>{" "}
+    ·
+    <a class="underline" href="/battery-repair">
+      Repair services
+    </a>
+  </p>
+</Public>

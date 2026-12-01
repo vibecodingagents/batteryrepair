@@ -96,6 +96,7 @@ describe("D1 schema and migrations", () => {
     ).all();
     expect(results).toEqual([
       { job_key: "auth.cleanup", enabled: 1 },
+      { job_key: "notifications.deliver", enabled: 1 },
       { job_key: "system.heartbeat", enabled: 1 },
     ]);
   });

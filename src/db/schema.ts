@@ -712,7 +712,7 @@ export const guestSessions = sqliteTable(
   (t) => [index("guest_sessions_expires_idx").on(t.expiresAt)],
 );
 
-export const GUEST_RESOURCE_TYPES = ["booking", "cart", "order"] as const;
+export const GUEST_RESOURCE_TYPES = ["lead", "booking", "cart", "order"] as const;
 export const GUEST_ACTIONS = ["view_confirmation", "update_cart", "create_payment"] as const;
 
 export const guestResourceGrants = sqliteTable(
@@ -737,7 +737,10 @@ export const guestResourceGrants = sqliteTable(
       t.permittedAction,
     ),
     index("guest_resource_grants_expires_idx").on(t.expiresAt),
-    check("guest_resource_grants_type_ck", sql`${t.resourceType} in ('booking','cart','order')`),
+    check(
+      "guest_resource_grants_type_ck",
+      sql`${t.resourceType} in ('lead','booking','cart','order')`,
+    ),
     check(
       "guest_resource_grants_action_ck",
       sql`${t.permittedAction} in ('view_confirmation','update_cart','create_payment')`,
@@ -1257,6 +1260,7 @@ export const PERMISSIONS = [
   "fitment.review",
   "coverage.edit",
   "analytics.read",
+  "leads.intake",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -1276,7 +1280,7 @@ export const userPermissions = sqliteTable(
     uniqueIndex("user_permissions_uq").on(t.userId, t.permission),
     check(
       "user_permissions_permission_ck",
-      sql`${t.permission} in ('catalogue.edit','catalogue.publish','fitment.review','coverage.edit','analytics.read')`,
+      sql`${t.permission} in ('catalogue.edit','catalogue.publish','fitment.review','coverage.edit','analytics.read','leads.intake')`,
     ),
     check("user_permissions_active_ck", sql`${t.active} in (0,1)`),
   ],
@@ -1302,4 +1306,299 @@ export const catalogueImports = sqliteTable(
     check("catalogue_imports_kind_ck", sql`${t.kind} in ('models')`),
     check("catalogue_imports_status_ck", sql`${t.status} in ('previewed','committed')`),
   ],
+);
+
+// ---------------------------------------------------------------------------
+// INQUIRY-CRM (docs 08, 10, 33–36). One canonical lead per enquiry. Contact
+// details and free text live in separate restricted tables and are never
+// part of list projections. Lead status is separate from any future
+// booking, assignment or opportunity state.
+// ---------------------------------------------------------------------------
+export const LEAD_STATUSES = [
+  "new",
+  "needs_info",
+  "qualified",
+  "in_house",
+  "referral_pending",
+  "referred",
+  "won",
+  "lost",
+  "closed",
+  "duplicate",
+  "spam",
+] as const;
+export const LEAD_KINDS = ["repair", "quote", "fleet", "unserved"] as const;
+export const SYMPTOMS = [
+  "not_charging",
+  "reduced_range",
+  "warning_light",
+  "physical_damage",
+  "water_exposure",
+  "replacement_need",
+  "parts_need",
+  "fleet_maintenance",
+  "other",
+] as const;
+
+export const leads = sqliteTable(
+  "leads",
+  {
+    id: text("id").primaryKey(),
+    /** Non-sensitive public reference. Never an access credential. */
+    reference: text("reference").notNull().unique(),
+    kind: text("kind", { enum: LEAD_KINDS }).notNull(),
+    source: text("source", { enum: ["web_form", "staff_entry"] }).notNull(),
+    serviceId: text("service_id").references(() => services.id),
+    vehicleCategoryId: text("vehicle_category_id").references(() => vehicleCategories.id),
+    variantId: text("variant_id").references(() => vehicleVariants.id),
+    productId: text("product_id").references(() => products.id),
+    symptom: text("symptom", { enum: SYMPTOMS }).notNull(),
+    /** 1 when the safety screen reported heat/smoke/fire/swelling/flooding. */
+    urgentSafety: integer("urgent_safety").notNull().default(0),
+    stateId: text("state_id").references(() => states.id),
+    cityId: text("city_id").references(() => cities.id),
+    areaId: text("area_id").references(() => serviceAreas.id),
+    pin: text("pin"),
+    serviceMode: text("service_mode", { enum: ["workshop", "pickup", "unsure"] }).notNull(),
+    preferredWindow: text("preferred_window", {
+      enum: ["asap", "this_week", "flexible"],
+    }).notNull(),
+    /** 1 when an active published coverage matched at intake time. */
+    eligibleAtIntake: integer("eligible_at_intake").notNull(),
+    fleetSize: integer("fleet_size"),
+    status: text("status", { enum: LEAD_STATUSES }).notNull().default("new"),
+    priority: text("priority", { enum: ["urgent", "normal"] })
+      .notNull()
+      .default("normal"),
+    score: integer("score").notNull().default(0),
+    ownerUserId: text("owner_user_id").references(() => user.id),
+    customerUserId: text("customer_user_id").references(() => user.id),
+    duplicateOf: text("duplicate_of"),
+    lostReason: text("lost_reason"),
+    version: integer("version").notNull().default(1),
+    /** Immutable server intake instant (doc 17 lead_received_at). */
+    leadReceivedAt: integer("lead_received_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    isDemo: integer("is_demo").notNull().default(0),
+  },
+  (t) => [
+    index("leads_status_received_idx").on(t.status, t.leadReceivedAt),
+    index("leads_owner_status_idx").on(t.ownerUserId, t.status),
+    index("leads_customer_idx").on(t.customerUserId),
+    index("leads_city_idx").on(t.cityId),
+    check(
+      "leads_status_ck",
+      sql`${t.status} in ('new','needs_info','qualified','in_house','referral_pending','referred','won','lost','closed','duplicate','spam')`,
+    ),
+    check("leads_kind_ck", sql`${t.kind} in ('repair','quote','fleet','unserved')`),
+    check("leads_source_ck", sql`${t.source} in ('web_form','staff_entry')`),
+    check(
+      "leads_symptom_ck",
+      sql`${t.symptom} in ('not_charging','reduced_range','warning_light','physical_damage','water_exposure','replacement_need','parts_need','fleet_maintenance','other')`,
+    ),
+    check("leads_mode_ck", sql`${t.serviceMode} in ('workshop','pickup','unsure')`),
+    check("leads_window_ck", sql`${t.preferredWindow} in ('asap','this_week','flexible')`),
+    check("leads_priority_ck", sql`${t.priority} in ('urgent','normal')`),
+    check(
+      "leads_flags_ck",
+      sql`${t.urgentSafety} in (0,1) and ${t.eligibleAtIntake} in (0,1) and ${t.isDemo} in (0,1)`,
+    ),
+    check(
+      "leads_pin_ck",
+      sql`${t.pin} is null or (length(${t.pin}) = 6 and ${t.pin} not glob '*[^0-9]*')`,
+    ),
+    check("leads_score_ck", sql`${t.score} between 0 and 100`),
+    check("leads_lost_ck", sql`${t.status} <> 'lost' or ${t.lostReason} is not null`),
+    check("leads_duplicate_ck", sql`${t.status} <> 'duplicate' or ${t.duplicateOf} is not null`),
+    check("leads_urgent_pickup_ck", sql`${t.urgentSafety} = 0 or ${t.serviceMode} <> 'pickup'`),
+    check("leads_fleet_ck", sql`${t.fleetSize} is null or ${t.fleetSize} between 1 and 100000`),
+  ],
+);
+
+/** Restricted: contact details. Never in list projections; reveal is audited. */
+export const leadContacts = sqliteTable(
+  "lead_contacts",
+  {
+    leadId: text("lead_id")
+      .primaryKey()
+      .references(() => leads.id),
+    name: text("name").notNull(),
+    phoneE164: text("phone_e164").notNull(),
+    /** Phone is unverified at intake; a staff call confirms the request, not identity. */
+    phoneConfirmedAt: integer("phone_confirmed_at"),
+    email: text("email"),
+    companyName: text("company_name"),
+  },
+  (t) => [
+    index("lead_contacts_phone_idx").on(t.phoneE164),
+    check(
+      "lead_contacts_phone_ck",
+      sql`length(${t.phoneE164}) = 13 and substr(${t.phoneE164}, 1, 4) in ('+916', '+917', '+918', '+919') and substr(${t.phoneE164}, 4) not glob '*[^0-9]*'`,
+    ),
+  ],
+);
+
+/** Restricted: customer's free-text description. Never projected to lists or vendors. */
+export const leadPrivateNotes = sqliteTable("lead_private_notes", {
+  leadId: text("lead_id")
+    .primaryKey()
+    .references(() => leads.id),
+  customerDescription: text("customer_description"),
+  vehicleDescription: text("vehicle_description"),
+});
+
+/** Append-only consent/notice evidence. Referral interest alone never permits disclosure. */
+export const leadConsents = sqliteTable(
+  "lead_consents",
+  {
+    id: text("id").primaryKey(),
+    leadId: text("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    scope: text("scope", { enum: ["service_notice", "marketing", "referral_interest"] }).notNull(),
+    noticeVersion: text("notice_version").notNull(),
+    status: text("status", { enum: ["granted", "declined", "revoked"] }).notNull(),
+    occurredAt: integer("occurred_at").notNull(),
+    evidenceRef: text("evidence_ref").notNull(),
+  },
+  (t) => [
+    index("lead_consents_lead_idx").on(t.leadId, t.scope),
+    check(
+      "lead_consents_scope_ck",
+      sql`${t.scope} in ('service_notice','marketing','referral_interest')`,
+    ),
+    check("lead_consents_status_ck", sql`${t.status} in ('granted','declined','revoked')`),
+  ],
+);
+
+/** Append-only lead timeline. Details are sanitized JSON (no contact data). */
+export const leadEvents = sqliteTable(
+  "lead_events",
+  {
+    id: text("id").primaryKey(),
+    leadId: text("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    actorId: text("actor_id"),
+    type: text("type").notNull(),
+    fromStatus: text("from_status"),
+    toStatus: text("to_status"),
+    reason: text("reason"),
+    details: text("details"),
+    occurredAt: integer("occurred_at").notNull(),
+  },
+  (t) => [index("lead_events_lead_idx").on(t.leadId, t.occurredAt)],
+);
+
+/** Human contact attempts (doc 17 lead_received_to_first_attempt_ms). */
+export const leadContactAttempts = sqliteTable(
+  "lead_contact_attempts",
+  {
+    id: text("id").primaryKey(),
+    leadId: text("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    actorId: text("actor_id")
+      .notNull()
+      .references(() => user.id),
+    channel: text("channel", {
+      enum: ["phone", "email", "whatsapp_manual", "in_person"],
+    }).notNull(),
+    outcome: text("outcome", {
+      enum: ["connected", "no_answer", "voicemail", "wrong_number", "message_sent"],
+    }).notNull(),
+    /** Internal note (no recordings, no customer PII beyond need). */
+    note: text("note"),
+    occurredAt: integer("occurred_at").notNull(),
+  },
+  (t) => [
+    index("lead_contact_attempts_lead_idx").on(t.leadId, t.occurredAt),
+    check(
+      "lead_contact_attempts_channel_ck",
+      sql`${t.channel} in ('phone','email','whatsapp_manual','in_person')`,
+    ),
+    check(
+      "lead_contact_attempts_outcome_ck",
+      sql`${t.outcome} in ('connected','no_answer','voicemail','wrong_number','message_sent')`,
+    ),
+  ],
+);
+
+export const crmTasks = sqliteTable(
+  "crm_tasks",
+  {
+    id: text("id").primaryKey(),
+    leadId: text("lead_id")
+      .notNull()
+      .references(() => leads.id),
+    kind: text("kind", { enum: ["first_contact", "follow_up", "info_request"] }).notNull(),
+    assignedUserId: text("assigned_user_id").references(() => user.id),
+    dueAt: integer("due_at").notNull(),
+    state: text("state", { enum: ["open", "done", "cancelled"] })
+      .notNull()
+      .default("open"),
+    note: text("note"),
+    createdAt: integer("created_at").notNull(),
+    completedAt: integer("completed_at"),
+    completedBy: text("completed_by"),
+    dedupeKey: text("dedupe_key").notNull().unique(),
+  },
+  (t) => [
+    index("crm_tasks_state_due_idx").on(t.state, t.dueAt),
+    index("crm_tasks_lead_idx").on(t.leadId),
+    check("crm_tasks_kind_ck", sql`${t.kind} in ('first_contact','follow_up','info_request')`),
+    check("crm_tasks_state_ck", sql`${t.state} in ('open','done','cancelled')`),
+  ],
+);
+
+/** Durable notification outbox (doc 32). Live channels stay disabled; in-app only. */
+export const notificationOutbox = sqliteTable(
+  "notification_outbox",
+  {
+    id: text("id").primaryKey(),
+    eventType: text("event_type").notNull(),
+    channel: text("channel", { enum: ["in_app", "email", "sms", "whatsapp"] }).notNull(),
+    recipientRef: text("recipient_ref").notNull(),
+    templateId: text("template_id").notNull(),
+    /** Safe payload: references only, never contact data or free text. */
+    payload: text("payload").notNull(),
+    dedupeKey: text("dedupe_key").notNull().unique(),
+    status: text("status", { enum: ["pending", "delivered", "suppressed", "failed", "dead"] })
+      .notNull()
+      .default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: integer("next_attempt_at").notNull(),
+    leaseUntil: integer("lease_until"),
+    createdAt: integer("created_at").notNull(),
+    lastErrorCategory: text("last_error_category"),
+  },
+  (t) => [
+    index("notification_outbox_status_idx").on(t.status, t.nextAttemptAt),
+    check(
+      "notification_outbox_channel_ck",
+      sql`${t.channel} in ('in_app','email','sms','whatsapp')`,
+    ),
+    check(
+      "notification_outbox_status_ck",
+      sql`${t.status} in ('pending','delivered','suppressed','failed','dead')`,
+    ),
+  ],
+);
+
+export const inAppNotifications = sqliteTable(
+  "in_app_notifications",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    title: text("title").notNull(),
+    linkPath: text("link_path"),
+    outboxId: text("outbox_id").unique(),
+    createdAt: integer("created_at").notNull(),
+    readAt: integer("read_at"),
+  },
+  (t) => [index("in_app_notifications_user_idx").on(t.userId, t.readAt)],
 );
